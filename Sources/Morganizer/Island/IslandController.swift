@@ -17,6 +17,7 @@ public final class IslandController {
     private var collapseResizeWorkItem: DispatchWorkItem?
     private var compactResizeWorkItem: DispatchWorkItem?
     private var hostedScreenFrame: CGRect?
+    private var fileDragSession = IslandFileDragSession()
     private var fileDragSessionActive = false
     private var displayCache: DisplayCache?
     private var lastAppliedChrome: IslandChromeStyle?
@@ -63,10 +64,10 @@ public final class IslandController {
             host.layer?.isOpaque = false
             host.layer?.masksToBounds = false
             host.onFileDragEntered = { [weak self] in
-                self?.viewModel.fileDragEntered()
+                self?.noteDraggingDestinationEntered()
             }
             host.onFileDragUpdated = { [weak self] in
-                self?.viewModel.fileDragUpdated()
+                self?.noteDraggingDestinationUpdated()
             }
             host.onFileDragExited = { [weak self] in
                 self?.viewModel.fileDragExited()
@@ -78,6 +79,9 @@ public final class IslandController {
             panel?.prepareTransparentChrome()
         }
         bindModuleActivity()
+        fileDragSession = IslandFileDragSession(
+            pasteboardChangeCountAtLastMouseUp: NSPasteboard(name: .drag).changeCount
+        )
         rebuildDisplayCache()
         applyPanelFrame(expanded: false)
         panel?.orderFrontRegardless()
@@ -150,6 +154,8 @@ public final class IslandController {
             self.localPointerMonitor = nil
         }
         fileDragSessionActive = false
+        fileDragSession = IslandFileDragSession()
+        viewModel.setFileDragSessionActive(false)
         displayCache = nil
         lastAppliedChrome = nil
         lastAppliedExpanded = nil
@@ -398,12 +404,19 @@ public final class IslandController {
 
     private func handlePointerEvent(_ event: NSEvent) {
         switch event.type {
+        case .leftMouseDown:
+            fileDragSession.mouseDown()
+            publishFileDragSession()
         case .leftMouseDragged:
-            if dragPasteboardHasFiles() {
-                fileDragSessionActive = true
+            refreshFileDragSessionFromPasteboard()
+        case .mouseMoved:
+            // Some drag sources deliver mouse-moved while the button is down.
+            if NSEvent.pressedMouseButtons & 1 != 0 {
+                refreshFileDragSessionFromPasteboard()
             }
         case .leftMouseUp:
-            fileDragSessionActive = false
+            fileDragSession.mouseUp(pasteboardChangeCount: dragPasteboardChangeCount())
+            publishFileDragSession()
         default:
             break
         }
@@ -424,6 +437,32 @@ public final class IslandController {
             applyPanelFrame(expanded: viewModel.expanded)
         }
         syncFileDragWithPointer()
+    }
+
+    private func refreshFileDragSessionFromPasteboard() {
+        fileDragSession.notePointerDrag(
+            pasteboardChangeCount: dragPasteboardChangeCount(),
+            pasteboardHasFiles: dragPasteboardHasFiles(),
+            leftButtonDown: NSEvent.pressedMouseButtons & 1 != 0
+        )
+        publishFileDragSession()
+    }
+
+    private func noteDraggingDestinationEntered() {
+        fileDragSession.draggingDestinationEntered(pasteboardHasFiles: dragPasteboardHasFiles())
+        publishFileDragSession()
+        viewModel.fileDragEntered()
+    }
+
+    private func noteDraggingDestinationUpdated() {
+        fileDragSession.draggingDestinationEntered(pasteboardHasFiles: dragPasteboardHasFiles())
+        publishFileDragSession()
+        viewModel.fileDragUpdated()
+    }
+
+    private func publishFileDragSession() {
+        fileDragSessionActive = fileDragSession.isActive
+        viewModel.setFileDragSessionActive(fileDragSessionActive)
     }
 
     private func refreshHostedDisplay() {
@@ -459,6 +498,10 @@ public final class IslandController {
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
         )
+    }
+
+    private func dragPasteboardChangeCount() -> Int {
+        NSPasteboard(name: .drag).changeCount
     }
 
     private func handleGlobalMouseDown(_ event: NSEvent) {

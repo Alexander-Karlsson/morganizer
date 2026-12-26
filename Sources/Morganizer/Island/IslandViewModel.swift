@@ -5,6 +5,7 @@ import Foundation
 /// Shared reactive state for Island expand/collapse (hotkey, menu bar, hover, click, file drag).
 public final class IslandViewModel: ObservableObject {
     public static let shelfModuleID = "shelf"
+    public static let mediaModuleID = "media"
 
     @Published public private(set) var expanded = false
     @Published public private(set) var pinnedOpen = false
@@ -12,6 +13,8 @@ public final class IslandViewModel: ObservableObject {
     @Published public private(set) var compactLiveModuleID: String?
     @Published public var selectedModuleID: String?
     @Published public private(set) var fileDragActive = false
+    /// True while a genuine file drag is underway, even before it reaches the island.
+    @Published public private(set) var fileDragSessionActive = false
     @Published public var screenGeometry = NotchLayout.ScreenGeometry(
         frame: CGRect(x: 0, y: 0, width: 1920, height: 1080)
     )
@@ -33,13 +36,20 @@ public final class IslandViewModel: ObservableObject {
         expanded = false
         pinnedOpen = false
         fileDragActive = false
+        fileDragSessionActive = false
         keepExpandedAfterDrop = false
     }
 
     public func stop() {
         cancelHoverTimers()
         fileDragActive = false
+        fileDragSessionActive = false
         keepExpandedAfterDrop = false
+    }
+
+    public func setFileDragSessionActive(_ active: Bool) {
+        guard fileDragSessionActive != active else { return }
+        fileDragSessionActive = active
     }
 
     public func setCompactLiveActivity(_ active: Bool, moduleID: String?) {
@@ -88,8 +98,12 @@ public final class IslandViewModel: ObservableObject {
     }
 
     /// Compact chrome tapped — expand and pin.
-    public func compactTapped() {
+    /// Pass `openingModuleID` to land on a specific tab, such as Media while music plays.
+    public func compactTapped(openingModuleID: String? = nil) {
         cancelHoverTimers()
+        if let openingModuleID {
+            selectedModuleID = openingModuleID
+        }
         expand(pinned: true)
     }
 
@@ -152,6 +166,7 @@ public final class IslandViewModel: ObservableObject {
     public func collapse() {
         cancelHoverTimers()
         fileDragActive = false
+        fileDragSessionActive = false
         keepExpandedAfterDrop = false
         expanded = false
         pinnedOpen = false

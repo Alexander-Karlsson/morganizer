@@ -124,7 +124,9 @@ struct IslandRootView: View {
             get: { viewModel.fileDragActive },
             set: { targeted in
                 registry.enabledModules().forEach { $0.setCompactDropTargeted(targeted) }
-                if targeted {
+                // SwiftUI can mark the compact island targeted during a click.
+                // Only a genuine file-drag session may open the Shelf from this path.
+                if targeted, viewModel.fileDragSessionActive || viewModel.fileDragActive {
                     viewModel.fileDragEntered()
                 }
                 // Do not collapse when SwiftUI clears isTargeted. Expanding swaps
@@ -151,6 +153,16 @@ struct IslandRootView: View {
         .onTapGesture { viewModel.compactTapped() }
     }
 
+    /// Media artwork on the collapsed island opens the Media tab while playback is live.
+    private var compactMediaTapModuleID: String? {
+        guard viewModel.compactLiveActivity,
+              viewModel.compactLiveModuleID == IslandViewModel.mediaModuleID,
+              islandModuleIDs.contains(IslandViewModel.mediaModuleID) else {
+            return nil
+        }
+        return IslandViewModel.mediaModuleID
+    }
+
     private var liveCompact: some View {
         Group {
             if chrome == .notch {
@@ -166,7 +178,7 @@ struct IslandRootView: View {
         let gap = screenGeometry.isNotchedDisplay ? screenGeometry.notchWidth : NotchLayout.notchWidthFallback
         return HStack(spacing: 0) {
             liveWing(alignment: .center, height: bodyHeight) {
-                liveLeading
+                liveLeadingTapTarget
             }
             Color.clear
                 .frame(width: gap)
@@ -179,13 +191,23 @@ struct IslandRootView: View {
 
     private var capsuleLiveCompact: some View {
         HStack(spacing: 0) {
-            liveLeading
+            liveLeadingTapTarget
                 .frame(maxWidth: .infinity, alignment: .leading)
             liveTrailing
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 10)
         .frame(height: NotchLayout.compactBodyHeight(for: screenGeometry, chrome: chrome))
+    }
+
+    private var liveLeadingTapTarget: some View {
+        liveLeading
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                TapGesture().onEnded {
+                    viewModel.compactTapped(openingModuleID: compactMediaTapModuleID)
+                }
+            )
     }
 
     private var liveLeading: some View {

@@ -181,6 +181,10 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
         layer?.masksToBounds = false
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         wantsLayer = true
