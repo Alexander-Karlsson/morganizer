@@ -116,7 +116,7 @@ struct ClipboardHistoryCard: View {
                 Spacer(minLength: 22)
             }
             metadataRow(label: "Size", value: ClipboardPresentation.byteSize(entry.payload.byteCount))
-            if let size = entry.payload.imagePixelSize {
+            if let size = entry.imagePixelSize {
                 metadataRow(
                     label: "Resolution",
                     value: ClipboardPresentation.resolution(width: size.width, height: size.height)
@@ -141,7 +141,7 @@ struct ClipboardHistoryCard: View {
                 }
                 Spacer(minLength: 22)
             }
-            if let bytes = entry.payload.fileByteCount {
+            if let bytes = entry.fileByteCount {
                 metadataRow(label: "Size", value: ClipboardPresentation.byteSize(bytes))
             }
         }
@@ -238,8 +238,10 @@ private struct ClipboardCardThumbnail: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
         }
-        .onAppear {
-            thumbnail = entry.payload.thumbnail(maxPixels: 184)
+        .task(id: entry.id) {
+            thumbnail = nil
+            let result = await ClipboardCardThumbnailDecoder.decode(payload: entry.payload)
+            if !Task.isCancelled { thumbnail = result }
         }
     }
 }

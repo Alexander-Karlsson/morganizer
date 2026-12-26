@@ -80,7 +80,7 @@ struct ClipboardSource: Equatable, Codable {
     }
 }
 
-public enum ClipboardPayload: Equatable, Codable {
+public enum ClipboardPayload: Equatable, Codable, Sendable {
     case text(String, rtf: Data? = nil, html: Data? = nil)
     case image(Data, isPNG: Bool)
     case files([URL])
@@ -167,6 +167,34 @@ enum ClipboardImageMetrics {
     }
 }
 
+struct ClipboardPixelSize: Equatable, Codable, Sendable {
+    var width: Int
+    var height: Int
+}
+
+enum ClipboardCardThumbnailDecoder {
+    static let cardMaxPixels = 184
+
+    static func decode(
+        payload: ClipboardPayload,
+        maxPixels: Int = cardMaxPixels
+    ) async -> CGImage? {
+        await decode(payload: payload, maxPixels: maxPixels) { payload, maxPixels in
+            payload.thumbnail(maxPixels: maxPixels)
+        }
+    }
+
+    static func decode(
+        payload: ClipboardPayload,
+        maxPixels: Int,
+        work: @escaping @Sendable (ClipboardPayload, Int) -> CGImage?
+    ) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            work(payload, maxPixels)
+        }.value
+    }
+}
+
 public struct ClipboardEntry: Identifiable, Equatable, Codable {
     public let id: UUID
     let payload: ClipboardPayload
@@ -174,6 +202,10 @@ public struct ClipboardEntry: Identifiable, Equatable, Codable {
     public var text: String { payload.label }
     public let capturedAt: Date
     public var isPinned: Bool
+    /// Pixel size captured with the image payload. The card body reads this cache.
+    let imagePixelSize: ClipboardPixelSize?
+    /// Combined file size captured with the file payload. The card body reads this cache.
+    let fileByteCount: Int?
 
     public init(id: UUID = UUID(), text: String, capturedAt: Date = Date(), isPinned: Bool = false) {
         self.id = id
@@ -181,6 +213,8 @@ public struct ClipboardEntry: Identifiable, Equatable, Codable {
         source = ClipboardSource(name: nil, bundleID: nil)
         self.capturedAt = capturedAt
         self.isPinned = isPinned
+        imagePixelSize = nil
+        fileByteCount = nil
     }
 
     init(payload: ClipboardPayload, source: ClipboardSource) {
@@ -189,6 +223,12 @@ public struct ClipboardEntry: Identifiable, Equatable, Codable {
         self.source = source
         capturedAt = Date()
         isPinned = false
+        if let size = payload.imagePixelSize {
+            imagePixelSize = ClipboardPixelSize(width: size.width, height: size.height)
+        } else {
+            imagePixelSize = nil
+        }
+        fileByteCount = payload.fileByteCount
     }
 }
 

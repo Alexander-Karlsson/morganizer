@@ -515,3 +515,81 @@ final class ClipboardPresentationTests: XCTestCase {
         XCTAssertEqual(selection.id, entries[1].id)
     }
 }
+
+final class ClipboardEntryCaptureCacheTests: XCTestCase {
+    func testClipboardEntryCachesImagePixelSizeAtCapture() throws {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 180,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let entry = ClipboardEntry(
+            payload: .image(data, isPNG: true),
+            source: ClipboardSource(name: "Preview", bundleID: "test.preview")
+        )
+        XCTAssertEqual(entry.imagePixelSize, ClipboardPixelSize(width: 320, height: 180))
+        XCTAssertNil(entry.fileByteCount)
+    }
+
+    func testClipboardEntryCachesFileByteCountAtCaptureWithoutRestatting() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("morganizer-clip-\(UUID().uuidString).txt")
+        try Data(repeating: 7, count: 2_048).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let entry = ClipboardEntry(
+            payload: .files([url]),
+            source: ClipboardSource(name: "Finder", bundleID: "test.finder")
+        )
+        XCTAssertEqual(entry.fileByteCount, 2_048)
+        XCTAssertNil(entry.imagePixelSize)
+
+        try Data(repeating: 9, count: 64).write(to: url)
+        XCTAssertEqual(entry.fileByteCount, 2_048)
+        var restatURL = url
+        restatURL.removeAllCachedResourceValues()
+        XCTAssertEqual(ClipboardPayload.files([restatURL]).fileByteCount, 64)
+    }
+}
+
+final class ClipboardCardThumbnailDecoderTests: XCTestCase {
+    func testCardThumbnailDecodeRunsOffTheMainThread() async throws {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 32,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let payload = ClipboardPayload.image(data, isPNG: true)
+        let probe = DecodeThreadProbe()
+
+        let image = await ClipboardCardThumbnailDecoder.decode(
+            payload: payload,
+            maxPixels: ClipboardCardThumbnailDecoder.cardMaxPixels
+        ) { payload, maxPixels in
+            probe.record(isMainThread: Thread.isMainThread)
+            return payload.thumbnail(maxPixels: maxPixels)
+        }
+
+        XCTAssertEqual(probe.wasMainThread, false)
+        XCTAssertEqual(image?.width, 64)
+    }
+}
+
+private final class DecodeThreadProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var mainThread: Bool?
+
+    func record(isMainThread: Bool) {
+        lock.lock()
+        mainThread = isMainThread
+        lock.unlock()
+    }
+
+    var wasMainThread: Bool? {
+        lock.lock()
+        defer { lock.unlock() }
+        return mainThread
+    }
+}
