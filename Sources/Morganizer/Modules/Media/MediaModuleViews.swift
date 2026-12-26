@@ -103,6 +103,8 @@ struct MediaExpandedView: View {
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { module.setExpandedMediaVisible(true) }
+        .onDisappear { module.setExpandedMediaVisible(false) }
     }
 
     private var metadata: some View {
@@ -282,7 +284,7 @@ struct MediaSettingsView: View {
             Text("Control a running music player and switch the system audio output.")
                 .font(.subheadline)
                 .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
-            Text("Refresh interval: \(Int(pollInterval))s")
+            Text("Fallback refresh interval: \(Int(pollInterval))s")
                 .font(.caption)
                 .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
         }
