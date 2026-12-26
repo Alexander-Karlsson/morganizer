@@ -55,6 +55,10 @@ swiftc \
   "${FRAMEWORKS[@]}" \
   -Xlinker -rpath -Xlinker "@executable_path/../Frameworks"
 
+# Drop local symbols from the release executable before codesign.
+# This optimized build has no DWARF, so a dSYM would be empty.
+strip -x "$MACOS/Morganizer"
+
 cp "$ROOT/assets/Info.plist" "$INFO_PLIST"
 cp "$ROOT/assets/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 
