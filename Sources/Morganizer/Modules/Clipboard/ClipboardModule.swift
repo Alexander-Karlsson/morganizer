@@ -180,6 +180,28 @@ public final class ClipboardModule: MorganizerModule {
         return excludedApps.contains { $0.caseInsensitiveCompare(id) == .orderedSame }
     }
 
+    static func normalizedExclusionID(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return nil }
+        return trimmed
+    }
+
+    func canAddExcludedApp(_ raw: String) -> Bool {
+        guard let id = Self.normalizedExclusionID(raw) else { return false }
+        return !excludedApps.contains { $0.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    @discardableResult
+    func addExcludedApp(_ raw: String) -> Bool {
+        guard canAddExcludedApp(raw), let id = Self.normalizedExclusionID(raw) else { return false }
+        excludedApps.append(id)
+        return true
+    }
+
+    func removeExcludedApp(_ id: String) {
+        excludedApps.removeAll { $0.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
     func appendEntry(text: String) {
         append(ClipboardEntry(text: text))
     }
