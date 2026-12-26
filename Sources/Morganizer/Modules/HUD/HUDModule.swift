@@ -10,12 +10,17 @@ public final class HUDModule: MorganizerModule {
     public var showsCompactLiveActivity: Bool { overlayActive }
     public var compactLiveActivityRank: Int { 40 }
 
+    public static let defaultFallbackPollInterval: TimeInterval = 20
+
     @Published private(set) var volume = HUDVolumeSnapshot.unavailable
     @Published private(set) var brightness = HUDBrightnessSnapshot.unavailable
     @Published private(set) var overlayActive = false
 
     private let volumeController: VolumeControlling
     private let brightnessController: BrightnessControlling
+    private let volumeMonitor: VolumeChangeMonitoring?
+    private let displayListMonitor: DisplayListChangeMonitoring?
+    private let lifecycle: LifecycleObserver
     private var pollTimer: RepeatingTimer?
     private let pollInterval: TimeInterval
     private let workQueue = DispatchQueue(label: "se.golife.morganizer.hud.work", qos: .utility)
@@ -30,18 +35,46 @@ public final class HUDModule: MorganizerModule {
     public init(
         volumeController: VolumeControlling = SystemVolumeController(),
         brightnessController: BrightnessControlling = DisplayBrightnessController(),
-        pollInterval: TimeInterval = 1.0
+        pollInterval: TimeInterval = HUDModule.defaultFallbackPollInterval
     ) {
         self.volumeController = volumeController
         self.brightnessController = brightnessController
         self.pollInterval = pollInterval
+        self.lifecycle = .shared
+        self.volumeMonitor = volumeController is SystemVolumeController ? SystemVolumeChangeMonitor() : nil
+        self.displayListMonitor = brightnessController is DisplayBrightnessController
+            ? ScreenParametersDisplayMonitor()
+            : nil
+    }
+
+    init(
+        volumeController: VolumeControlling,
+        brightnessController: BrightnessControlling,
+        pollInterval: TimeInterval,
+        volumeMonitor: VolumeChangeMonitoring?,
+        displayListMonitor: DisplayListChangeMonitoring?,
+        lifecycle: LifecycleObserver = .shared
+    ) {
+        self.volumeController = volumeController
+        self.brightnessController = brightnessController
+        self.pollInterval = pollInterval
+        self.volumeMonitor = volumeMonitor
+        self.displayListMonitor = displayListMonitor
+        self.lifecycle = lifecycle
     }
 
     public func start() {
         guard pollTimer == nil else { return }
         isRunning = true
         refresh()
-        pollTimer = RepeatingTimer.schedule(interval: pollInterval) { [weak self] in
+        volumeMonitor?.start { [weak self] in
+            self?.refresh()
+        }
+        displayListMonitor?.start { [weak self] in
+            self?.brightnessController.invalidateDisplayCache()
+            self?.refresh()
+        }
+        pollTimer = RepeatingTimer.schedule(interval: pollInterval, lifecycle: lifecycle) { [weak self] in
             self?.refresh()
         }
     }
@@ -50,6 +83,8 @@ public final class HUDModule: MorganizerModule {
         isRunning = false
         pollTimer?.invalidate()
         pollTimer = nil
+        volumeMonitor?.stop()
+        displayListMonitor?.stop()
         overlayHideWork?.cancel()
         overlayHideWork = nil
         overlayActive = false
