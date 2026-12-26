@@ -18,6 +18,10 @@ public final class IslandController {
     private var compactResizeWorkItem: DispatchWorkItem?
     private var hostedScreenFrame: CGRect?
     private var fileDragSessionActive = false
+    private var displayCache: DisplayCache?
+    private var lastAppliedChrome: IslandChromeStyle?
+    private var lastAppliedExpanded: Bool?
+    private var lastAppliedLiveActivity: Bool?
 
     public init(
         registry: ModuleRegistry,
@@ -74,6 +78,7 @@ public final class IslandController {
             panel?.prepareTransparentChrome()
         }
         bindModuleActivity()
+        rebuildDisplayCache()
         applyPanelFrame(expanded: false)
         panel?.orderFrontRegardless()
         installMonitors()
@@ -92,6 +97,7 @@ public final class IslandController {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                self.rebuildDisplayCache()
                 self.applyPanelFrame(expanded: self.viewModel.expanded)
             }
             .store(in: &cancellables)
@@ -144,6 +150,10 @@ public final class IslandController {
             self.localPointerMonitor = nil
         }
         fileDragSessionActive = false
+        displayCache = nil
+        lastAppliedChrome = nil
+        lastAppliedExpanded = nil
+        lastAppliedLiveActivity = nil
         cancellables.removeAll()
         moduleSubscriptions.removeAll()
     }
@@ -228,8 +238,8 @@ public final class IslandController {
     }
 
     private func islandScreen() -> NSScreen? {
-        let nsScreens = NSScreen.screens
-        let screens = IslandDisplay.screens(from: nsScreens)
+        let cache = cachedDisplays()
+        let screens = cache.screensUpdatingFocus()
         let current = hostedScreenFrame.flatMap { frame in
             screens.firstIndex { $0.frame == frame }
         }
@@ -240,18 +250,44 @@ public final class IslandController {
             fileDragInProgress: fileDragSessionActive || viewModel.fileDragActive
         )
         if let index = IslandDisplay.hostScreenIndex(in: screens, query: query),
-           nsScreens.indices.contains(index) {
-            hostedScreenFrame = nsScreens[index].frame
-            return nsScreens[index]
+           cache.nsScreens.indices.contains(index) {
+            hostedScreenFrame = cache.nsScreens[index].frame
+            return cache.nsScreens[index]
         }
-        return panel?.screen ?? NSScreen.main ?? nsScreens.first
+        return panel?.screen ?? NSScreen.main ?? cache.nsScreens.first
     }
 
     private func screenGeometry() -> NotchLayout.ScreenGeometry {
+        let cache = cachedDisplays()
         guard let screen = islandScreen() else {
             return NotchLayout.ScreenGeometry(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
         }
+        if let index = cache.nsScreens.firstIndex(where: { $0 === screen }),
+           cache.geometries.indices.contains(index) {
+            return cache.geometries[index]
+        }
+        if let index = cache.nsScreens.firstIndex(where: { $0.frame == screen.frame }),
+           cache.geometries.indices.contains(index) {
+            return cache.geometries[index]
+        }
         return NotchLayout.ScreenGeometry(screen: screen)
+    }
+
+    private func cachedDisplays() -> DisplayCache {
+        if let displayCache, !displayCache.nsScreens.isEmpty {
+            return displayCache
+        }
+        rebuildDisplayCache()
+        return displayCache ?? DisplayCache(nsScreens: [], screens: [], geometries: [])
+    }
+
+    private func rebuildDisplayCache() {
+        let nsScreens = NSScreen.screens
+        displayCache = DisplayCache(
+            nsScreens: nsScreens,
+            screens: IslandDisplay.screens(from: nsScreens),
+            geometries: nsScreens.map { NotchLayout.ScreenGeometry(screen: $0) }
+        )
     }
 
     private func acceptDroppedFiles(_ urls: [URL]) -> Bool {
@@ -267,33 +303,56 @@ public final class IslandController {
 
     private func applyPanelFrame(expanded: Bool) {
         guard let panel else { return }
+        let previousGeometry = viewModel.screenGeometry
         let geometry = screenGeometry()
-        if viewModel.screenGeometry != geometry {
+        if previousGeometry != geometry {
             viewModel.screenGeometry = geometry
         }
         let chrome = NotchLayout.chromeStyle(setting: settings.islandStyle, screen: geometry)
+        let liveActivity = viewModel.compactLiveActivity
         let size: NSSize
         if expanded {
             size = NotchLayout.expandedPanelSize(for: geometry, chrome: chrome)
         } else {
             size = NotchLayout.compactPanelSize(
                 for: geometry,
-                liveActivity: viewModel.compactLiveActivity,
+                liveActivity: liveActivity,
                 chrome: chrome
             )
         }
         let target = NotchLayout.frame(for: size, expanded: expanded, screen: geometry, chrome: chrome)
+        let needsApply = IslandPanelFrame.needsApply(
+            currentFrame: panel.frame,
+            targetFrame: target,
+            currentGeometry: previousGeometry,
+            nextGeometry: geometry,
+            currentChrome: lastAppliedChrome ?? chrome,
+            nextChrome: chrome,
+            currentExpanded: lastAppliedExpanded ?? expanded,
+            nextExpanded: expanded,
+            currentLiveActivity: lastAppliedLiveActivity ?? liveActivity,
+            nextLiveActivity: liveActivity
+        )
+        if !needsApply, lastAppliedChrome != nil {
+            // A click still restores transparency and reattaches the existing mask.
+            panel.prepareTransparentChrome()
+            panel.refreshChromeMask()
+            return
+        }
+        lastAppliedChrome = chrome
+        lastAppliedExpanded = expanded
+        lastAppliedLiveActivity = liveActivity
         panel.applyChromeMask(
             chrome: chrome,
             expanded: expanded,
-            liveActivity: viewModel.compactLiveActivity,
+            liveActivity: liveActivity,
             screen: geometry
         )
         panel.setIslandFrame(target)
         panel.applyChromeMask(
             chrome: chrome,
             expanded: expanded,
-            liveActivity: viewModel.compactLiveActivity,
+            liveActivity: liveActivity,
             screen: geometry
         )
     }
@@ -349,10 +408,19 @@ public final class IslandController {
             break
         }
 
-        refreshHostedDisplay()
+        let fileDragInProgress = fileDragSessionActive || viewModel.fileDragActive
+        let shouldRefreshHost = event.type != .mouseMoved
+            || IslandDisplay.shouldReevaluateHostOnPointerMove(
+                screenCount: cachedDisplays().screens.count,
+                fileDragInProgress: fileDragInProgress
+            )
+        if shouldRefreshHost {
+            refreshHostedDisplay()
+        }
         if event.type == .leftMouseDown {
             // A click can activate a display and restore its menu bar, which
             // changes collapsed Notch height on a non-notch host.
+            rebuildDisplayCache()
             applyPanelFrame(expanded: viewModel.expanded)
         }
         syncFileDragWithPointer()
@@ -417,6 +485,24 @@ public final class IslandController {
             return true
         }
         return false
+    }
+}
+
+/// Cached AppKit display list so pointer events do not rebuild `safeAreaInsets`.
+private struct DisplayCache {
+    var nsScreens: [NSScreen]
+    var screens: [IslandDisplay.Screen]
+    var geometries: [NotchLayout.ScreenGeometry]
+
+    func screensUpdatingFocus() -> [IslandDisplay.Screen] {
+        let primary = nsScreens.first
+        let keyboard = NSScreen.main
+        return zip(nsScreens, screens).map { screen, snapshot in
+            var updated = snapshot
+            updated.isPrimary = screen === primary
+            updated.isKeyboardFocus = screen === keyboard
+            return updated
+        }
     }
 }
 

@@ -52,6 +52,15 @@ public enum IslandDisplay {
         }
     }
 
+    /// Pointer-move host checks matter only when the island can change displays
+    /// or a file drag may summon it. A single display with no drag cannot move.
+    public static func shouldReevaluateHostOnPointerMove(
+        screenCount: Int,
+        fileDragInProgress: Bool
+    ) -> Bool {
+        fileDragInProgress || screenCount > 1
+    }
+
     /// Index of the display that should host the island.
     ///
     /// Active display is the display containing the pointer. Keyboard focus is

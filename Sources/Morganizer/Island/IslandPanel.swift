@@ -97,6 +97,9 @@ final class IslandPanel: NSPanel {
         frame: CGRect(x: 0, y: 0, width: 1920, height: 1080)
     )
     private var chromeMaskLayer: CAShapeLayer?
+    private var lastMaskInputs: IslandChromeMask.Inputs?
+    /// Path rebuilds since launch. Tests use this to confirm memoization.
+    private(set) var chromeMaskRebuildCount = 0
 
     func refreshChromeMask() {
         prepareTransparentChrome()
@@ -104,17 +107,43 @@ final class IslandPanel: NSPanel {
         guard IslandChromeMask.usesAppKitMask(for: maskChrome) else {
             layer.mask = nil
             chromeMaskLayer = nil
+            lastMaskInputs = nil
             return
         }
         let bounds = contentView.bounds
         guard bounds.width > 0, bounds.height > 0 else { return }
 
+        let flipped = contentView.isFlipped || layer.isGeometryFlipped
+        let inputs = IslandChromeMask.Inputs(
+            bounds: bounds,
+            screen: maskScreen,
+            expanded: maskExpanded,
+            liveActivity: maskLiveActivity,
+            flipped: flipped,
+            chrome: maskChrome
+        )
         let mask = chromeMaskLayer ?? IslandChromeMask.makeMaskLayer()
         chromeMaskLayer = mask
+
+        // Keep the silhouette attached after AppKit redraws, but skip rebuilding
+        // the path when geometry and chrome inputs have not changed.
+        if !IslandChromeMask.needsRebuild(previous: lastMaskInputs, next: inputs),
+           mask.path != nil {
+            if mask.frame != bounds {
+                mask.frame = bounds
+            }
+            if layer.mask !== mask {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.mask = mask
+                CATransaction.commit()
+            }
+            return
+        }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         mask.frame = bounds
-        let flipped = contentView.isFlipped || layer.isGeometryFlipped
         mask.path = IslandChromeMask.path(
             panelBounds: bounds,
             screen: maskScreen,
@@ -124,6 +153,8 @@ final class IslandPanel: NSPanel {
         )
         layer.mask = mask
         CATransaction.commit()
+        lastMaskInputs = inputs
+        chromeMaskRebuildCount += 1
     }
 
     static let draggedFileTypes: [NSPasteboard.PasteboardType] = [

@@ -15,6 +15,61 @@ final class IslandChromeMaskTests: XCTestCase {
         )
     }
 
+    func testUnchangedPanelApplyInputsDoNotNeedALayoutPass() {
+        let screen = plainGeometry()
+        let frame = NSRect(x: 574, y: 758, width: 132, height: 35)
+        XCTAssertFalse(
+            IslandPanelFrame.needsApply(
+                currentFrame: frame,
+                targetFrame: frame,
+                currentGeometry: screen,
+                nextGeometry: screen,
+                currentChrome: .dynamicIsland,
+                nextChrome: .dynamicIsland,
+                currentExpanded: false,
+                nextExpanded: false,
+                currentLiveActivity: false,
+                nextLiveActivity: false
+            )
+        )
+        XCTAssertTrue(
+            IslandPanelFrame.needsApply(
+                currentFrame: frame,
+                targetFrame: frame,
+                currentGeometry: screen,
+                nextGeometry: screen,
+                currentChrome: .dynamicIsland,
+                nextChrome: .dynamicIsland,
+                currentExpanded: false,
+                nextExpanded: true,
+                currentLiveActivity: false,
+                nextLiveActivity: false
+            )
+        )
+    }
+
+    func testUnchangedMaskInputsDoNotNeedRebuild() {
+        let screen = plainGeometry()
+        let inputs = IslandChromeMask.Inputs(
+            bounds: CGRect(x: 0, y: 0, width: 132, height: 35),
+            screen: screen,
+            expanded: false,
+            liveActivity: false,
+            flipped: true,
+            chrome: .dynamicIsland
+        )
+        XCTAssertTrue(IslandChromeMask.needsRebuild(previous: nil, next: inputs))
+        XCTAssertFalse(IslandChromeMask.needsRebuild(previous: inputs, next: inputs))
+
+        var expanded = inputs
+        expanded.expanded = true
+        XCTAssertTrue(IslandChromeMask.needsRebuild(previous: inputs, next: expanded))
+
+        var resized = inputs
+        resized.bounds.size.width = 202
+        XCTAssertTrue(IslandChromeMask.needsRebuild(previous: inputs, next: resized))
+    }
+
     func testCompactDynamicIslandMaskIsTopAlignedCapsule() {
         let screen = plainGeometry()
         let panelSize = NotchLayout.compactPanelSize(for: screen, chrome: .dynamicIsland)
@@ -149,6 +204,27 @@ final class IslandChromeMaskTests: XCTestCase {
         XCTAssertFalse(panel.setIslandFrame(panel.frame))
         XCTAssertFalse(panel.isOpaque)
         XCTAssertEqual(panel.backgroundColor, .clear)
+        XCTAssertNotNil(panel.contentView?.layer?.mask)
+
+        let rebuildsAfterApply = panel.chromeMaskRebuildCount
+        XCTAssertGreaterThan(rebuildsAfterApply, 0)
+        panel.refreshChromeMask()
+        panel.applyChromeMask(
+            chrome: .dynamicIsland,
+            expanded: false,
+            liveActivity: false,
+            screen: screen
+        )
+        XCTAssertEqual(panel.chromeMaskRebuildCount, rebuildsAfterApply)
+        XCTAssertNotNil(panel.contentView?.layer?.mask)
+
+        panel.applyChromeMask(
+            chrome: .dynamicIsland,
+            expanded: true,
+            liveActivity: false,
+            screen: screen
+        )
+        XCTAssertGreaterThan(panel.chromeMaskRebuildCount, rebuildsAfterApply)
         XCTAssertNotNil(panel.contentView?.layer?.mask)
         XCTAssertTrue(host.isFlipped)
         let maskRect = IslandChromeMask.maskRect(
