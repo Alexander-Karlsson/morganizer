@@ -90,6 +90,44 @@ final class ClipboardModuleTests: XCTestCase {
         XCTAssertEqual(restored.entries.map(\.text), ["visible"])
     }
 
+    func testAddAndRemoveExcludedAppsPersistAndSkipCopies() {
+        let board = MockPasteboard()
+        let suite = "clipboard.exclusions.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = ClipboardModule(pasteboard: board, defaults: defaults)
+
+        XCTAssertFalse(module.canAddExcludedApp(""))
+        XCTAssertFalse(module.canAddExcludedApp("   "))
+        XCTAssertFalse(module.canAddExcludedApp("test private"))
+        XCTAssertFalse(module.addExcludedApp("App bundle ID"))
+        XCTAssertTrue(module.excludedApps.isEmpty)
+
+        XCTAssertTrue(module.addExcludedApp("  test.private  "))
+        XCTAssertEqual(module.excludedApps, ["test.private"])
+        XCTAssertFalse(module.canAddExcludedApp("test.PRIVATE"))
+        XCTAssertFalse(module.addExcludedApp("test.PRIVATE"))
+        XCTAssertTrue(module.addExcludedApp("test.notes"))
+        XCTAssertEqual(module.excludedApps, ["test.private", "test.notes"])
+
+        let restored = ClipboardModule(pasteboard: board, defaults: defaults)
+        XCTAssertEqual(restored.excludedApps, ["test.private", "test.notes"])
+        restored.shortcutEnabled = false
+        restored.currentSource = { ClipboardSource(name: "Private", bundleID: "test.private") }
+        board.simulateCopy(text: "hidden")
+        restored.pollPasteboard()
+        XCTAssertTrue(restored.entries.isEmpty)
+
+        restored.removeExcludedApp("TEST.PRIVATE")
+        XCTAssertEqual(restored.excludedApps, ["test.notes"])
+        let afterRemove = ClipboardModule(pasteboard: board, defaults: defaults)
+        XCTAssertEqual(afterRemove.excludedApps, ["test.notes"])
+        afterRemove.currentSource = { ClipboardSource(name: "Private", bundleID: "test.private") }
+        board.simulateCopy(text: "visible again")
+        afterRemove.pollPasteboard()
+        XCTAssertEqual(afterRemove.entries.map(\.text), ["visible again"])
+    }
+
     func testSelectionClampsAndTracksIdentityAcrossUpdates() {
         var selection = ClipboardSelection()
         let entries = ["A", "B", "C"].map { ClipboardEntry(text: $0) }

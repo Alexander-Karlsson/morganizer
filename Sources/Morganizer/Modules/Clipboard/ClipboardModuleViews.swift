@@ -173,8 +173,9 @@ struct ClipboardSettingsView: View {
     @ObservedObject var module: ClipboardModule
     @State private var bundleID = ""
 
-    private var candidate: String {
-        bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func addCandidate() {
+        guard module.addExcludedApp(bundleID) else { return }
+        bundleID = ""
     }
 
     var body: some View {
@@ -196,20 +197,19 @@ struct ClipboardSettingsView: View {
             }
             Text("Excluded Apps").font(.headline)
             Text("Ignore copies while these apps are active.").foregroundStyle(.secondary)
-            HStack {
-                TextField("App bundle ID", text: $bundleID)
-                Button("Add") {
-                    module.excludedApps.append(candidate)
-                    bundleID = ""
-                }
-                .disabled(candidate.isEmpty || candidate.contains(where: \.isWhitespace) ||
-                    module.excludedApps.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame })
+            HStack(spacing: MorganizerTheme.Spacing.sm) {
+                TextField("App bundle ID", text: $bundleID, prompt: Text("App bundle ID"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(addCandidate)
+                Button("Add", action: addCandidate)
+                    .disabled(!module.canAddExcludedApp(bundleID))
             }
             ForEach(module.excludedApps, id: \.self) { id in
                 HStack {
                     Text(id).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Remove") { module.excludedApps.removeAll { $0 == id } }
+                    Button("Remove") { module.removeExcludedApp(id) }
                 }
             }
         }
