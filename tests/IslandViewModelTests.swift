@@ -24,6 +24,58 @@ final class IslandViewModelTests: XCTestCase {
         XCTAssertTrue(model.pinnedOpen)
     }
 
+    func testCompactMediaArtworkTapOpensMediaTab() {
+        let model = IslandViewModel()
+        model.selectedModuleID = "clipboard"
+        model.setCompactLiveActivity(true, moduleID: IslandViewModel.mediaModuleID)
+        model.compactTapped(openingModuleID: IslandViewModel.mediaModuleID)
+        XCTAssertTrue(model.expanded)
+        XCTAssertTrue(model.pinnedOpen)
+        XCTAssertEqual(model.selectedModuleID, IslandViewModel.mediaModuleID)
+        XCTAssertFalse(model.fileDragActive)
+        XCTAssertNotEqual(model.selectedModuleID, IslandViewModel.shelfModuleID)
+    }
+
+    func testCompactTapElsewhereKeepsCurrentTab() {
+        let model = IslandViewModel()
+        model.selectedModuleID = "clipboard"
+        model.setCompactLiveActivity(true, moduleID: IslandViewModel.mediaModuleID)
+        model.compactTapped()
+        XCTAssertTrue(model.expanded)
+        XCTAssertEqual(model.selectedModuleID, "clipboard")
+    }
+
+    func testCompactTapWhileIdleDoesNotForceMediaTab() {
+        let model = IslandViewModel()
+        model.selectedModuleID = "notes"
+        model.setCompactLiveActivity(false, moduleID: nil)
+        model.compactTapped()
+        XCTAssertTrue(model.expanded)
+        XCTAssertEqual(model.selectedModuleID, "notes")
+        XCTAssertNil(model.compactLiveModuleID)
+    }
+
+    func testRegularClickDoesNotSelectShelf() {
+        let model = IslandViewModel()
+        model.selectedModuleID = "media"
+        model.compactTapped()
+        XCTAssertEqual(model.selectedModuleID, "media")
+        XCTAssertFalse(model.fileDragActive)
+        XCTAssertFalse(model.fileDragSessionActive)
+    }
+
+    func testGenuineFileDragSessionFlagDoesNotByItselfChangeTab() {
+        let model = IslandViewModel()
+        model.selectedModuleID = "clipboard"
+        model.compactTapped()
+        model.setFileDragSessionActive(true)
+        XCTAssertEqual(model.selectedModuleID, "clipboard")
+        XCTAssertTrue(model.fileDragSessionActive)
+        model.fileDragEntered()
+        XCTAssertEqual(model.selectedModuleID, IslandViewModel.shelfModuleID)
+        XCTAssertTrue(model.fileDragActive)
+    }
+
     func testHoverEnterDebounced() {
         let model = IslandViewModel()
         model.hoverEntered()
@@ -135,6 +187,18 @@ final class IslandViewModelTests: XCTestCase {
         XCTAssertFalse(model.pinnedOpen)
         XCTAssertTrue(model.fileDragActive)
         XCTAssertEqual(model.selectedModuleID, IslandViewModel.shelfModuleID)
+    }
+
+    func testFileDragEnterIsImmediateAndDoesNotUseHoverDelay() {
+        let model = IslandViewModel()
+        model.selectedModuleID = "clipboard"
+        let started = Date()
+        model.setFileDragSessionActive(true)
+        model.fileDragEntered()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.05)
+        XCTAssertTrue(model.expanded)
+        XCTAssertEqual(model.selectedModuleID, IslandViewModel.shelfModuleID)
+        XCTAssertTrue(model.fileDragActive)
     }
 
     func testFileDragExitCollapsesAfterStandardDelay() {
