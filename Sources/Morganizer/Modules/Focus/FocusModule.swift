@@ -20,38 +20,52 @@ public final class FocusModule: MorganizerModule {
 
     private let calendarProbe: FocusCalendarProviding
     private var tickTimer: RepeatingTimer?
-    private var calendarTimer: RepeatingTimer?
+    private var calendarFallbackTimer: RepeatingTimer?
+    private var nextEventTimer: Timer?
     private var timerEndDate: Date?
-    private let calendarPollInterval: TimeInterval
+    private var isRunning = false
+    private let calendarFallbackInterval: TimeInterval
     private let workQueue = DispatchQueue(label: "se.golife.morganizer.focus.calendar", qos: .utility)
 
     public init(
         selectedPreset: FocusTimerPreset = .defaultPreset,
         calendarProbe: FocusCalendarProviding = FocusCalendarProbe(),
-        calendarPollInterval: TimeInterval = 60
+        calendarFallbackInterval: TimeInterval = 15 * 60
     ) {
         self.selectedPreset = selectedPreset
         self.remainingSeconds = selectedPreset.durationSeconds
         self.calendarProbe = calendarProbe
-        self.calendarPollInterval = calendarPollInterval
+        self.calendarFallbackInterval = calendarFallbackInterval
     }
 
     public func start() {
-        refreshCalendar()
-        guard calendarTimer == nil else { return }
-        calendarTimer = RepeatingTimer.schedule(interval: calendarPollInterval) { [weak self] in
+        guard !isRunning else { return }
+        isRunning = true
+        calendarProbe.startObservingCalendarChanges { [weak self] in
             self?.refreshCalendar()
         }
+        refreshCalendar()
+        startCalendarFallbackTimer()
         if phase == .running {
             ensureTickTimer()
         }
     }
 
     public func stop() {
+        isRunning = false
+        calendarProbe.stopObservingCalendarChanges()
         tickTimer?.invalidate()
         tickTimer = nil
-        calendarTimer?.invalidate()
-        calendarTimer = nil
+        stopCalendarFallbackTimer()
+        stopNextEventTimer()
+    }
+
+    var isCalendarFallbackPolling: Bool {
+        calendarFallbackTimer?.isValid == true
+    }
+
+    var hasNextEventRefreshTimer: Bool {
+        nextEventTimer?.isValid == true
     }
 
     public func compactContent() -> some View {
@@ -136,6 +150,7 @@ public final class FocusModule: MorganizerModule {
                         self.calendarAccessDenied = true
                         self.calendarAccessNotDetermined = false
                         self.nextEvent = .none
+                        self.stopNextEventTimer()
                     }
                 }
             }
@@ -165,6 +180,37 @@ public final class FocusModule: MorganizerModule {
             calendarAccessNotDetermined = false
             nextEvent = event ?? .none
         }
+        scheduleNextEventRefresh()
+    }
+
+    private func startCalendarFallbackTimer() {
+        guard calendarFallbackTimer == nil else { return }
+        calendarFallbackTimer = RepeatingTimer.schedule(interval: calendarFallbackInterval) { [weak self] in
+            self?.refreshCalendar()
+        }
+    }
+
+    private func stopCalendarFallbackTimer() {
+        calendarFallbackTimer?.invalidate()
+        calendarFallbackTimer = nil
+    }
+
+    private func scheduleNextEventRefresh() {
+        stopNextEventTimer()
+        guard isRunning, !nextEvent.isEmpty else { return }
+        let delay = max(nextEvent.startDate.timeIntervalSinceNow, 0.25)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            self?.nextEventTimer = nil
+            self?.refreshCalendar()
+        }
+        timer.tolerance = min(1, max(0.05, delay * 0.05))
+        RunLoop.main.add(timer, forMode: .common)
+        nextEventTimer = timer
+    }
+
+    private func stopNextEventTimer() {
+        nextEventTimer?.invalidate()
+        nextEventTimer = nil
     }
 
     private func ensureTickTimer() {

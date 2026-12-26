@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import XCTest
 @testable import MorganizerLib
@@ -312,5 +313,69 @@ final class WindowUndoModuleTests: XCTestCase {
         _ = module.compactContent()
         _ = module.expandedContent()
         _ = module.settingsContent()
+    }
+}
+
+private final class CountingWindowUndoTrust: WindowUndoTrustChecking {
+    var trusted = false
+    private(set) var checkCount = 0
+
+    var isTrusted: Bool {
+        checkCount += 1
+        return trusted
+    }
+}
+
+final class WindowUndoTrustPollTests: XCTestCase {
+    func testTrustPollRunsOnlyWhileUntrusted() {
+        let trust = CountingWindowUndoTrust()
+        trust.trusted = false
+        let bridge = SystemWindowUndoBridge(trust: trust, trustPollInterval: 0.15)
+        bridge.startMonitoring { _ in }
+        XCTAssertTrue(bridge.isAccessibilityTrustPolling)
+        let untrustedChecks = trust.checkCount
+        let polling = expectation(description: "untrusted poll")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            XCTAssertGreaterThan(trust.checkCount, untrustedChecks)
+            polling.fulfill()
+        }
+        wait(for: [polling], timeout: 2)
+
+        trust.trusted = true
+        let becameTrusted = expectation(description: "poll sees trust")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            XCTAssertFalse(bridge.isAccessibilityTrustPolling)
+            becameTrusted.fulfill()
+        }
+        wait(for: [becameTrusted], timeout: 2)
+
+        let trustedChecks = trust.checkCount
+        let stopped = expectation(description: "trusted poll stopped")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            XCTAssertEqual(trust.checkCount, trustedChecks)
+            XCTAssertFalse(bridge.isAccessibilityTrustPolling)
+            stopped.fulfill()
+        }
+        wait(for: [stopped], timeout: 2)
+        bridge.stopMonitoring()
+    }
+
+    func testTrustedStartDoesNotPollAndActivationRechecksRevocation() {
+        let trust = CountingWindowUndoTrust()
+        trust.trusted = true
+        let bridge = SystemWindowUndoBridge(trust: trust, trustPollInterval: 0.15)
+        bridge.startMonitoring { _ in }
+        XCTAssertFalse(bridge.isAccessibilityTrustPolling)
+
+        trust.trusted = false
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        let revoked = expectation(description: "activation recheck")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            XCTAssertTrue(bridge.isAccessibilityTrustPolling)
+            revoked.fulfill()
+        }
+        wait(for: [revoked], timeout: 2)
+        bridge.stopMonitoring()
+        XCTAssertFalse(bridge.isAccessibilityTrustPolling)
     }
 }

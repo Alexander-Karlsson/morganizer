@@ -10,6 +10,18 @@ public protocol WindowUndoSystemBridging: AnyObject {
     func reopen(_ entry: ClosedWindowEntry) -> Bool
 }
 
+public protocol WindowUndoTrustChecking: AnyObject {
+    var isTrusted: Bool { get }
+}
+
+public final class SystemWindowUndoTrust: WindowUndoTrustChecking {
+    public init() {}
+
+    public var isTrusted: Bool {
+        AXIsProcessTrusted()
+    }
+}
+
 /// Live workspace + Accessibility bridge. Safe to construct without permission.
 public final class SystemWindowUndoBridge: WindowUndoSystemBridging {
     public static let accessibilitySettingsURL = URL(
@@ -18,22 +30,34 @@ public final class SystemWindowUndoBridge: WindowUndoSystemBridging {
 
     private let workspace: NSWorkspace
     private let ownBundleIdentifier: String
+    private let trust: WindowUndoTrustChecking
+    private let trustPollInterval: TimeInterval
     private var onEvent: ((WindowUndoCapture) -> Void)?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var activationObserver: NSObjectProtocol?
     private let accessibilityMonitor = WindowUndoAccessibilityMonitor()
     private var trustPollTimer: RepeatingTimer?
     private var lastTrusted = false
+    private var isMonitoring = false
 
     public init(
         workspace: NSWorkspace = .shared,
-        ownBundleIdentifier: String = Bundle.main.bundleIdentifier ?? "se.golife.morganizer"
+        ownBundleIdentifier: String = Bundle.main.bundleIdentifier ?? "se.golife.morganizer",
+        trust: WindowUndoTrustChecking = SystemWindowUndoTrust(),
+        trustPollInterval: TimeInterval = 2.0
     ) {
         self.workspace = workspace
         self.ownBundleIdentifier = ownBundleIdentifier
+        self.trust = trust
+        self.trustPollInterval = trustPollInterval
     }
 
     public var isAccessibilityTrusted: Bool {
-        AXIsProcessTrusted()
+        trust.isTrusted
+    }
+
+    var isAccessibilityTrustPolling: Bool {
+        trustPollTimer?.isValid == true
     }
 
     public func openAccessibilitySettings() {
@@ -43,15 +67,18 @@ public final class SystemWindowUndoBridge: WindowUndoSystemBridging {
     public func startMonitoring(onEvent: @escaping (WindowUndoCapture) -> Void) {
         stopMonitoring()
         self.onEvent = onEvent
+        isMonitoring = true
         lastTrusted = isAccessibilityTrusted
         observeWorkspace()
+        observeActivation()
         syncAccessibilityMonitor()
-        startTrustPoll()
+        syncTrustPoll()
     }
 
     public func stopMonitoring() {
-        trustPollTimer?.invalidate()
-        trustPollTimer = nil
+        isMonitoring = false
+        stopTrustPoll()
+        stopObservingActivation()
         for observer in workspaceObservers {
             workspace.notificationCenter.removeObserver(observer)
         }
@@ -87,7 +114,10 @@ public final class SystemWindowUndoBridge: WindowUndoSystemBridging {
     }
 
     private func handleLaunch(_ notification: Notification) {
-        guard isAccessibilityTrusted else { return }
+        guard isAccessibilityTrusted else {
+            handlePermissionFailure()
+            return
+        }
         guard let app = runningApplication(from: notification), shouldTrack(app) else { return }
         accessibilityMonitor.attach(to: app)
     }
@@ -130,10 +160,52 @@ public final class SystemWindowUndoBridge: WindowUndoSystemBridging {
         }
     }
 
-    private func startTrustPoll() {
-        trustPollTimer = RepeatingTimer.schedule(interval: 2.0) { [weak self] in
-            self?.pollTrust()
+    private func observeActivation() {
+        guard activationObserver == nil else { return }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.recheckTrust()
         }
+    }
+
+    private func stopObservingActivation() {
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+        }
+        activationObserver = nil
+    }
+
+    private func handlePermissionFailure() {
+        recheckTrust()
+    }
+
+    private func recheckTrust() {
+        pollTrust()
+        syncTrustPoll()
+    }
+
+    private func syncTrustPoll() {
+        if isMonitoring && !isAccessibilityTrusted {
+            startTrustPoll()
+        } else {
+            stopTrustPoll()
+        }
+    }
+
+    private func startTrustPoll() {
+        guard trustPollTimer == nil else { return }
+        trustPollTimer = RepeatingTimer.schedule(interval: trustPollInterval) { [weak self] in
+            self?.pollTrust()
+            self?.syncTrustPoll()
+        }
+    }
+
+    private func stopTrustPoll() {
+        trustPollTimer?.invalidate()
+        trustPollTimer = nil
     }
 
     private func pollTrust() {
@@ -160,8 +232,12 @@ public final class SystemWindowUndoBridge: WindowUndoSystemBridging {
     private func activateOrLaunch(bundleIdentifier: String, sendReopenShortcut: Bool) -> Bool {
         if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first {
             running.activate()
-            if sendReopenShortcut, isAccessibilityTrusted {
-                WindowUndoKeyEvents.postCommandShiftT(to: running.processIdentifier)
+            if sendReopenShortcut {
+                if isAccessibilityTrusted {
+                    WindowUndoKeyEvents.postCommandShiftT(to: running.processIdentifier)
+                } else {
+                    handlePermissionFailure()
+                }
             }
             return true
         }
