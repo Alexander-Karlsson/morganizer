@@ -4,14 +4,21 @@ import Foundation
 public protocol FocusCalendarProviding: AnyObject {
     func loadNextEvent(after date: Date, completion: @escaping (FocusCalendarLoadResult) -> Void)
     func requestCalendarAccess(completion: @escaping (Bool) -> Void)
+    func startObservingCalendarChanges(_ handler: @escaping () -> Void)
+    func stopObservingCalendarChanges()
 }
 
 /// Reads the next calendar event via EventKit; never throws to callers.
 public final class FocusCalendarProbe: FocusCalendarProviding {
     private let store: EKEventStore
+    private var changeObserver: NSObjectProtocol?
 
     public init(store: EKEventStore = EKEventStore()) {
         self.store = store
+    }
+
+    deinit {
+        stopObservingCalendarChanges()
     }
 
     public func loadNextEvent(after date: Date, completion: @escaping (FocusCalendarLoadResult) -> Void) {
@@ -43,6 +50,24 @@ public final class FocusCalendarProbe: FocusCalendarProviding {
                 completion(false)
             }
         }
+    }
+
+    public func startObservingCalendarChanges(_ handler: @escaping () -> Void) {
+        stopObservingCalendarChanges()
+        changeObserver = NotificationCenter.default.addObserver(
+            forName: .EKEventStoreChanged,
+            object: store,
+            queue: .main
+        ) { _ in
+            handler()
+        }
+    }
+
+    public func stopObservingCalendarChanges() {
+        if let changeObserver {
+            NotificationCenter.default.removeObserver(changeObserver)
+        }
+        changeObserver = nil
     }
 
     private enum AuthorizationOutcome {

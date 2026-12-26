@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import SwiftUI
 import XCTest
@@ -319,6 +320,7 @@ final class WindowControlGeometryCenterTests: XCTestCase {
 
 private final class MockWindowControlSystem: WindowControlSystemBridging {
     var trusted = false
+    private(set) var trustCheckCount = 0
     private(set) var openedSettings = false
     var layout = WindowControlScreenLayout(
         screens: [WindowControlFixtures.primary, WindowControlFixtures.right],
@@ -327,7 +329,10 @@ private final class MockWindowControlSystem: WindowControlSystemBridging {
     var focusedAXFrame: CGRect?
     private(set) var appliedAXFrames: [CGRect] = []
 
-    var isAccessibilityTrusted: Bool { trusted }
+    var isAccessibilityTrusted: Bool {
+        trustCheckCount += 1
+        return trusted
+    }
 
     func openAccessibilitySettings() {
         openedSettings = true
@@ -527,6 +532,92 @@ final class WindowControlModuleTests: XCTestCase {
         system.trusted = true
         module.refreshAccessibilityStatus()
         XCTAssertTrue(module.isAccessibilityTrusted)
+    }
+
+    func testTrustPollRunsOnlyWhileUntrusted() {
+        let system = MockWindowControlSystem()
+        system.trusted = false
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = WindowControlModule(
+            system: system,
+            hotkey: MockWindowControlHotkey(),
+            defaults: defaults,
+            trustPollInterval: 0.15
+        )
+        module.start()
+        XCTAssertTrue(module.isAccessibilityTrustPolling)
+        let untrustedChecks = system.trustCheckCount
+        let polling = expectation(description: "untrusted poll")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            XCTAssertGreaterThan(system.trustCheckCount, untrustedChecks)
+            polling.fulfill()
+        }
+        wait(for: [polling], timeout: 2)
+
+        system.trusted = true
+        module.refreshAccessibilityStatus()
+        XCTAssertTrue(module.isAccessibilityTrusted)
+        XCTAssertFalse(module.isAccessibilityTrustPolling)
+        let trustedChecks = system.trustCheckCount
+        let stopped = expectation(description: "trusted poll stopped")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            XCTAssertEqual(system.trustCheckCount, trustedChecks)
+            XCTAssertFalse(module.isAccessibilityTrustPolling)
+            stopped.fulfill()
+        }
+        wait(for: [stopped], timeout: 2)
+        module.stop()
+    }
+
+    func testTrustedStartDoesNotPollAndActivationRechecksRevocation() {
+        let system = MockWindowControlSystem()
+        system.trusted = true
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = WindowControlModule(
+            system: system,
+            hotkey: MockWindowControlHotkey(),
+            defaults: defaults,
+            trustPollInterval: 0.15
+        )
+        module.start()
+        XCTAssertTrue(module.isAccessibilityTrusted)
+        XCTAssertFalse(module.isAccessibilityTrustPolling)
+
+        system.trusted = false
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        let revoked = expectation(description: "activation recheck")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            XCTAssertFalse(module.isAccessibilityTrusted)
+            XCTAssertTrue(module.isAccessibilityTrustPolling)
+            revoked.fulfill()
+        }
+        wait(for: [revoked], timeout: 2)
+        module.stop()
+        XCTAssertFalse(module.isAccessibilityTrustPolling)
+    }
+
+    func testPermissionFailureRestartsTrustPoll() {
+        let system = MockWindowControlSystem()
+        system.trusted = true
+        let hotkey = MockWindowControlHotkey()
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = WindowControlModule(
+            system: system,
+            hotkey: hotkey,
+            defaults: defaults,
+            trustPollInterval: 0.15
+        )
+        module.start()
+        XCTAssertFalse(module.isAccessibilityTrustPolling)
+
+        system.trusted = false
+        hotkey.press(.center)
+        XCTAssertFalse(module.isAccessibilityTrusted)
+        XCTAssertTrue(module.isAccessibilityTrustPolling)
+        module.stop()
     }
 
     func testHotkeyIDsMapToActionsAndSignatureIsUnique() {

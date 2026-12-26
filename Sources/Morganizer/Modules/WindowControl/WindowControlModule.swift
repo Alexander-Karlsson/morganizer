@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import SwiftUI
@@ -19,16 +20,20 @@ public final class WindowControlModule: MorganizerModule {
     private var isRunning = false
     private var isRecordingShortcut = false
     private var trustPollTimer: RepeatingTimer?
+    private var activationObserver: NSObjectProtocol?
+    private let trustPollInterval: TimeInterval
 
     public init(
         system: WindowControlSystemBridging = SystemWindowControlBridge(),
         hotkey: WindowControlHotkeyRegistering = WindowControlCarbonHotkey(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        trustPollInterval: TimeInterval = 2.0
     ) {
         self.system = system
         self.hotkey = hotkey
         store = WindowControlShortcutStore(defaults: defaults)
         shortcuts = store.load()
+        self.trustPollInterval = trustPollInterval
         hotkey.onAction = { [weak self] action in
             self?.perform(action)
         }
@@ -37,9 +42,10 @@ public final class WindowControlModule: MorganizerModule {
     public func start() {
         guard !isRunning else { return }
         isRunning = true
+        observeActivation()
         refreshAccessibilityStatus()
         registerHotkeysIfNeeded()
-        startTrustPoll()
+        syncTrustPoll()
     }
 
     public func stop() {
@@ -47,8 +53,12 @@ public final class WindowControlModule: MorganizerModule {
         isRecordingShortcut = false
         hotkey.unregister()
         registrationFailures = []
-        trustPollTimer?.invalidate()
-        trustPollTimer = nil
+        stopObservingActivation()
+        stopTrustPoll()
+    }
+
+    var isAccessibilityTrustPolling: Bool {
+        trustPollTimer?.isValid == true
     }
 
     public func compactContent() -> some View {
@@ -65,8 +75,10 @@ public final class WindowControlModule: MorganizerModule {
 
     func refreshAccessibilityStatus() {
         let trusted = system.isAccessibilityTrusted
-        guard trusted != isAccessibilityTrusted else { return }
-        isAccessibilityTrusted = trusted
+        if trusted != isAccessibilityTrusted {
+            isAccessibilityTrusted = trusted
+        }
+        syncTrustPoll()
     }
 
     func openAccessibilitySettings() {
@@ -137,8 +149,16 @@ public final class WindowControlModule: MorganizerModule {
 
     func perform(_ action: WindowControlAction) {
         refreshAccessibilityStatus()
-        guard isRunning, isAccessibilityTrusted else { return }
-        guard let axFrame = system.focusedWindowFrameAX() else { return }
+        guard isRunning, isAccessibilityTrusted else {
+            syncTrustPoll()
+            return
+        }
+        guard let axFrame = system.focusedWindowFrameAX() else {
+            if !system.isAccessibilityTrusted {
+                refreshAccessibilityStatus()
+            }
+            return
+        }
         let layout = system.currentLayout()
         let appKitFrame = WindowControlGeometry.appKitFrame(
             fromAX: axFrame,
@@ -191,10 +211,41 @@ public final class WindowControlModule: MorganizerModule {
         registrationFailures = hotkey.register(shortcuts)
     }
 
-    private func startTrustPoll() {
-        trustPollTimer?.invalidate()
-        trustPollTimer = RepeatingTimer.schedule(interval: 2.0) { [weak self] in
+    private func observeActivation() {
+        guard activationObserver == nil else { return }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             self?.refreshAccessibilityStatus()
         }
+    }
+
+    private func stopObservingActivation() {
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+        }
+        activationObserver = nil
+    }
+
+    private func syncTrustPoll() {
+        if isRunning && !system.isAccessibilityTrusted {
+            startTrustPoll()
+        } else {
+            stopTrustPoll()
+        }
+    }
+
+    private func startTrustPoll() {
+        guard trustPollTimer == nil else { return }
+        trustPollTimer = RepeatingTimer.schedule(interval: trustPollInterval) { [weak self] in
+            self?.refreshAccessibilityStatus()
+        }
+    }
+
+    private func stopTrustPoll() {
+        trustPollTimer?.invalidate()
+        trustPollTimer = nil
     }
 }
