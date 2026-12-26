@@ -12,67 +12,187 @@ public final class MediaModule: MorganizerModule {
     public var showsCompactLiveActivity: Bool { nowPlaying.isPlaying }
     public var compactLiveActivityRank: Int { 20 }
 
+    public static let defaultFallbackPollInterval: TimeInterval = 20
+
     @Published private(set) var nowPlaying = NowPlayingSnapshot.idle
     @Published private(set) var artwork: NSImage?
     @Published private(set) var outputDevices: [AudioOutputDevice] = []
 
     private let probe: NowPlayingProbe
-    private let audioCatalog: AudioOutputCatalog
+    private let audioCatalog: any AudioOutputCataloging
+    private let playbackObserver: any PlaybackChangeObserving
+    private let deviceListMonitor: any AudioOutputDeviceListMonitoring
+    private let lifecycle: LifecycleObserver
     private var pollTimer: RepeatingTimer?
     private let pollInterval: TimeInterval
     private(set) var currentPollInterval: TimeInterval
     private let workQueue = DispatchQueue(label: "se.golife.morganizer.media.work", qos: .utility)
     private let refreshLock = NSLock()
     private var refreshInFlight = false
+    private var refreshQueued = false
+    private var deviceRefreshInFlight = false
+    private var deviceRefreshQueued = false
     private var previousProbe = NowPlayingSnapshot.idle // Accessed only on workQueue.
     private let artworkLoader = ArtworkLoader()
     private var artworkTask: Task<Void, Never>?
     private var stopped = false
     private var workspaceObservers: [NSObjectProtocol] = []
-
-    static let pausedPollFactor: TimeInterval = 2
-    static let idlePollFactor: TimeInterval = 4
+    private(set) var expandedMediaVisible = false
 
     public init(
         probe: NowPlayingProbe = NowPlayingProbe(),
-        audioCatalog: AudioOutputCatalog = AudioOutputCatalog(),
-        pollInterval: TimeInterval = 2.0
+        audioCatalog: any AudioOutputCataloging = AudioOutputCatalog(),
+        pollInterval: TimeInterval = MediaModule.defaultFallbackPollInterval
     ) {
         self.probe = probe
         self.audioCatalog = audioCatalog
         self.pollInterval = pollInterval
         self.currentPollInterval = pollInterval
+        self.playbackObserver = DistributedPlaybackChangeObserver()
+        self.deviceListMonitor = CoreAudioOutputDeviceListMonitor()
+        self.lifecycle = .shared
+    }
+
+    init(
+        probe: NowPlayingProbe,
+        audioCatalog: any AudioOutputCataloging,
+        pollInterval: TimeInterval,
+        playbackObserver: any PlaybackChangeObserving,
+        deviceListMonitor: any AudioOutputDeviceListMonitoring,
+        lifecycle: LifecycleObserver = .shared
+    ) {
+        self.probe = probe
+        self.audioCatalog = audioCatalog
+        self.pollInterval = pollInterval
+        self.currentPollInterval = pollInterval
+        self.playbackObserver = playbackObserver
+        self.deviceListMonitor = deviceListMonitor
+        self.lifecycle = lifecycle
     }
 
     public func start() {
         guard pollTimer == nil else { return }
         stopped = false
         observeWorkspace()
-        schedulePollTimer(interval: pollInterval)
+        playbackObserver.start { [weak self] in
+            self?.refresh()
+        }
+        deviceListMonitor.start { [weak self] in
+            self?.refreshOutputDevices()
+        }
+        pollTimer = RepeatingTimer.schedule(interval: pollInterval, lifecycle: lifecycle) { [weak self] in
+            self?.refresh()
+        }
+        currentPollInterval = pollInterval
         refresh()
+        if expandedMediaVisible {
+            refreshOutputDevices()
+        }
     }
 
     public func stop() {
         pollTimer?.invalidate()
         pollTimer = nil
+        playbackObserver.stop()
+        deviceListMonitor.stop()
         removeWorkspaceObservers()
         stopped = true
+        expandedMediaVisible = false
         artworkTask?.cancel()
         artworkTask = nil
         artwork = nil
+        refreshLock.lock()
+        refreshInFlight = false
+        refreshQueued = false
+        deviceRefreshInFlight = false
+        deviceRefreshQueued = false
+        refreshLock.unlock()
     }
 
-    static func pollInterval(for snapshot: NowPlayingSnapshot, base: TimeInterval) -> TimeInterval {
-        if snapshot.isPlaying { return base }
-        if snapshot.isIdle { return base * idlePollFactor }
-        return base * pausedPollFactor
+    public func compactContent() -> some View {
+        MediaCompactView(module: self)
     }
 
-    private func schedulePollTimer(interval: TimeInterval) {
-        pollTimer?.invalidate()
-        currentPollInterval = interval
-        pollTimer = RepeatingTimer.schedule(interval: interval) { [weak self] in
-            self?.refresh()
+    public func compactLiveLeading() -> some View {
+        MediaCompactLiveLeading(module: self)
+    }
+
+    public func compactLiveTrailing() -> some View {
+        MediaCompactLiveTrailing(module: self)
+    }
+
+    public func expandedContent() -> some View {
+        MediaExpandedView(module: self)
+    }
+
+    public func settingsContent() -> some View {
+        MediaSettingsView(pollInterval: pollInterval)
+    }
+
+    func setExpandedMediaVisible(_ visible: Bool) {
+        guard expandedMediaVisible != visible else { return }
+        expandedMediaVisible = visible
+        if visible {
+            refreshOutputDevices()
+        }
+    }
+
+    func refresh() {
+        refreshLock.lock()
+        guard !refreshInFlight else {
+            refreshQueued = true
+            refreshLock.unlock()
+            return
+        }
+        refreshInFlight = true
+        refreshLock.unlock()
+
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            let snapshot = self.probe.currentSnapshot(reusing: self.previousProbe)
+            self.previousProbe = snapshot
+            DispatchQueue.main.async {
+                if !self.stopped {
+                    self.updatePlayback(snapshot)
+                }
+                self.refreshLock.lock()
+                self.refreshInFlight = false
+                let again = self.refreshQueued
+                self.refreshQueued = false
+                self.refreshLock.unlock()
+                if again, !self.stopped {
+                    self.refresh()
+                }
+            }
+        }
+    }
+
+    func refreshOutputDevices() {
+        refreshLock.lock()
+        guard !deviceRefreshInFlight else {
+            deviceRefreshQueued = true
+            refreshLock.unlock()
+            return
+        }
+        deviceRefreshInFlight = true
+        refreshLock.unlock()
+
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            let devices = self.audioCatalog.listDevices()
+            DispatchQueue.main.async {
+                if !self.stopped, self.outputDevices != devices {
+                    self.outputDevices = devices
+                }
+                self.refreshLock.lock()
+                self.deviceRefreshInFlight = false
+                let again = self.deviceRefreshQueued
+                self.deviceRefreshQueued = false
+                self.refreshLock.unlock()
+                if again, !self.stopped {
+                    self.refreshOutputDevices()
+                }
+            }
         }
     }
 
@@ -104,62 +224,6 @@ public final class MediaModule: MorganizerModule {
             center.removeObserver(observer)
         }
         workspaceObservers = []
-    }
-
-    public func compactContent() -> some View {
-        MediaCompactView(module: self)
-    }
-
-    public func compactLiveLeading() -> some View {
-        MediaCompactLiveLeading(module: self)
-    }
-
-    public func compactLiveTrailing() -> some View {
-        MediaCompactLiveTrailing(module: self)
-    }
-
-    public func expandedContent() -> some View {
-        MediaExpandedView(module: self)
-    }
-
-    public func settingsContent() -> some View {
-        MediaSettingsView(pollInterval: pollInterval)
-    }
-
-    func refresh() {
-        refreshLock.lock()
-        guard !refreshInFlight else {
-            refreshLock.unlock()
-            return
-        }
-        refreshInFlight = true
-        refreshLock.unlock()
-
-        workQueue.async { [weak self] in
-            guard let self else { return }
-            let snapshot = self.probe.currentSnapshot(reusing: self.previousProbe)
-            self.previousProbe = snapshot
-            let devices = self.audioCatalog.listDevices()
-            DispatchQueue.main.async {
-                if !self.stopped {
-                    self.updatePlayback(snapshot)
-                    if self.outputDevices != devices {
-                        self.outputDevices = devices
-                    }
-                    self.updatePollCadence(for: snapshot)
-                }
-                self.refreshLock.lock()
-                self.refreshInFlight = false
-                self.refreshLock.unlock()
-            }
-        }
-    }
-
-    private func updatePollCadence(for snapshot: NowPlayingSnapshot) {
-        guard pollTimer != nil else { return }
-        let next = Self.pollInterval(for: snapshot, base: pollInterval)
-        guard next != currentPollInterval else { return }
-        schedulePollTimer(interval: next)
     }
 
     @MainActor
@@ -208,7 +272,7 @@ public final class MediaModule: MorganizerModule {
     func selectOutputDevice(id: UInt32) {
         workQueue.async { [weak self] in
             guard let self, self.audioCatalog.setDefaultOutput(deviceID: id) else { return }
-            self.refresh()
+            self.refreshOutputDevices()
         }
     }
 }

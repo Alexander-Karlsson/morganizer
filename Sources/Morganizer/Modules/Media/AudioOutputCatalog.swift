@@ -2,7 +2,13 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
-public struct AudioOutputCatalog: Sendable {
+public protocol AudioOutputCataloging: Sendable {
+    func listDevices() -> [AudioOutputDevice]
+    @discardableResult
+    func setDefaultOutput(deviceID: UInt32) -> Bool
+}
+
+public struct AudioOutputCatalog: AudioOutputCataloging, Sendable {
     public init() {}
 
     public func listDevices() -> [AudioOutputDevice] {

@@ -240,32 +240,16 @@ final class MediaModuleTests: XCTestCase {
         _ = module.settingsContent()
     }
 
-    func testIdleAndPausedPollingBacksOffFromPlayingCadence() {
-        XCTAssertEqual(
-            MediaModule.pollInterval(for: NowPlayingSnapshot(
-                title: "Live", artist: "Band", album: "Set", isPlaying: true, client: .music
-            ), base: 2),
-            2
-        )
-        XCTAssertEqual(
-            MediaModule.pollInterval(for: NowPlayingSnapshot(
-                title: "Live", artist: "Band", album: "Set", isPlaying: false, client: .music
-            ), base: 2),
-            4
-        )
-        XCTAssertEqual(MediaModule.pollInterval(for: .idle, base: 2), 8)
-    }
-
-    func testRefreshBacksOffWhenIdle() {
+    func testFallbackPollUsesSlowDefaultInterval() {
+        XCTAssertEqual(MediaModule.defaultFallbackPollInterval, 20)
         let module = MediaModule(
-            probe: NowPlayingProbe(runner: MockScriptRunner(), appRunning: MockPlaybackAppRunning()),
-            pollInterval: 2
+            probe: NowPlayingProbe(runner: MockScriptRunner(), appRunning: MockPlaybackAppRunning())
         )
         module.start()
-        let idle = expectation(description: "idle cadence")
+        let idle = expectation(description: "fallback cadence")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             XCTAssertTrue(module.nowPlaying.isIdle)
-            XCTAssertEqual(module.currentPollInterval, 8)
+            XCTAssertEqual(module.currentPollInterval, 20)
             module.stop()
             idle.fulfill()
         }
