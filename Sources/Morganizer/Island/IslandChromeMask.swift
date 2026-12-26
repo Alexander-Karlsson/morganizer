@@ -10,12 +10,46 @@ enum IslandPanelFrame {
     static func needsUpdate(current: NSRect, target: NSRect) -> Bool {
         current != target
     }
+
+    /// Skip a full panel layout pass when chrome, geometry, and frame are unchanged.
+    static func needsApply(
+        currentFrame: NSRect,
+        targetFrame: NSRect,
+        currentGeometry: NotchLayout.ScreenGeometry,
+        nextGeometry: NotchLayout.ScreenGeometry,
+        currentChrome: IslandChromeStyle,
+        nextChrome: IslandChromeStyle,
+        currentExpanded: Bool,
+        nextExpanded: Bool,
+        currentLiveActivity: Bool,
+        nextLiveActivity: Bool
+    ) -> Bool {
+        needsUpdate(current: currentFrame, target: targetFrame)
+            || currentGeometry != nextGeometry
+            || currentChrome != nextChrome
+            || currentExpanded != nextExpanded
+            || currentLiveActivity != nextLiveActivity
+    }
 }
 
 /// AppKit mask for Dynamic Island chrome. SwiftUI `clipShape` can drop for a
 /// frame while the hosting view rebuilds; this mask keeps the capsule/rounded
 /// silhouette during that redraw.
 enum IslandChromeMask {
+    /// Inputs that determine the Dynamic Island silhouette path.
+    struct Inputs: Equatable {
+        var bounds: CGRect
+        var screen: NotchLayout.ScreenGeometry
+        var expanded: Bool
+        var liveActivity: Bool
+        var flipped: Bool
+        var chrome: IslandChromeStyle
+    }
+
+    static func needsRebuild(previous: Inputs?, next: Inputs) -> Bool {
+        previous != next
+    }
+
     static func usesAppKitMask(for chrome: IslandChromeStyle) -> Bool {
         chrome == .dynamicIsland
     }

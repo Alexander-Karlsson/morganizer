@@ -343,6 +343,61 @@ final class IslandDisplayTests: XCTestCase {
         XCTAssertEqual(capsule.height, NotchLayout.dynamicIslandHeight)
     }
 
+    func testSingleDisplayPointerMoveSkipsHostReevaluationWithoutFileDrag() {
+        XCTAssertFalse(
+            IslandDisplay.shouldReevaluateHostOnPointerMove(
+                screenCount: 1,
+                fileDragInProgress: false
+            )
+        )
+        let screens = [
+            IslandDisplay.Screen(
+                frame: CGRect(x: 0, y: 0, width: 1280, height: 800),
+                hasNotch: false,
+                isPrimary: true
+            )
+        ]
+        let host = IslandDisplay.hostScreenIndex(
+            in: screens,
+            query: IslandDisplay.HostQuery(pointer: CGPoint(x: 640, y: 200), currentHostIndex: 0)
+        )
+        XCTAssertEqual(host, 0)
+        XCTAssertEqual(
+            IslandDisplay.hostScreenIndex(
+                in: screens,
+                query: IslandDisplay.HostQuery(pointer: CGPoint(x: 40, y: 760), currentHostIndex: 0)
+            ),
+            0
+        )
+    }
+
+    func testSingleDisplayFileDragStillReevaluatesHostOnPointerMove() {
+        XCTAssertTrue(
+            IslandDisplay.shouldReevaluateHostOnPointerMove(
+                screenCount: 1,
+                fileDragInProgress: true
+            )
+        )
+    }
+
+    func testMultiDisplayPointerMoveReevaluatesHostScreen() {
+        XCTAssertTrue(
+            IslandDisplay.shouldReevaluateHostOnPointerMove(
+                screenCount: 2,
+                fileDragInProgress: false
+            )
+        )
+        let screens = dualDisplayArrangement()
+        let host = IslandDisplay.hostScreenIndex(
+            in: screens,
+            query: IslandDisplay.HostQuery(
+                pointer: CGPoint(x: 2400, y: 400),
+                currentHostIndex: 0
+            )
+        )
+        XCTAssertEqual(host, 1)
+    }
+
     func testHostSelectionDoesNotPreferNotchOverActiveExternalDisplay() {
         let screens = dualDisplayArrangement()
         XCTAssertTrue(screens[0].hasNotch)
