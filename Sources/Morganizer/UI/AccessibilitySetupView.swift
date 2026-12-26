@@ -55,7 +55,7 @@ public struct AccessibilitySetupView: View {
                 .font(.title2.weight(.semibold))
             Text("Morganizer can now control windows, read titles, and lock the keyboard while you clean it.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -88,7 +88,7 @@ public struct AccessibilitySetupView: View {
                 .font(style == .window ? .title3.weight(.semibold) : .headline)
             Text("Morganizer needs Accessibility access for window control, window undo, keyboard cleaning, and clipboard titles.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -121,7 +121,7 @@ public struct AccessibilitySetupView: View {
                 .background(Circle().fill(Color.accentColor))
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsPrimaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -144,7 +144,7 @@ public struct AccessibilitySetupView: View {
                         .font(.system(size: 12, weight: .semibold))
                     Text(dragHint)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                         .multilineTextAlignment(.center)
                 }
                 .padding(MorganizerTheme.Spacing.md)
@@ -182,7 +182,7 @@ public struct AccessibilitySetupView: View {
             }
             .buttonStyle(.plain)
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
 
             Spacer(minLength: 0)
 

@@ -145,7 +145,7 @@ struct FocusSettingsView: View {
                 .font(.headline)
             Text("Pomodoro-style countdown with optional next-calendar-event preview via EventKit. Timer updates live while the module is enabled.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             if module.calendarAccessNotDetermined {
                 Button("Allow calendar access") {
                     module.requestCalendarAccess()

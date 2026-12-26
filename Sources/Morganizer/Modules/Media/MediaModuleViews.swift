@@ -281,10 +281,10 @@ struct MediaSettingsView: View {
                 .font(.headline)
             Text("Control a running music player and switch the system audio output.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             Text("Refresh interval: \(Int(pollInterval))s")
                 .font(.caption)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

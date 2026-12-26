@@ -34,7 +34,7 @@ struct UpdatesSettingsSection: View {
             .disabled(!appUpdater.canCheckForUpdates)
             Text("Updates are downloaded from the signed Morganizer release feed.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
         }
     }
 }

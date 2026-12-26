@@ -170,7 +170,7 @@ struct WindowUndoSettingsView: View {
                 .font(.headline)
             Text("Keeps the last \(WindowUndoHistoryLimits.maximumCount) closed windows and apps. Reopen Last uses \(WindowUndoShortcut.displayLabel). Window titles need Accessibility access.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             AccessibilitySettingsStatusView()
         }
