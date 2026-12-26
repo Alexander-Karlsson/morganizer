@@ -7,26 +7,42 @@ import IOKit.graphics
 public protocol BrightnessControlling: Sendable {
     func snapshot() -> HUDBrightnessSnapshot
     func setBrightnessScalar(_ scalar: Float)
+    func invalidateDisplayCache()
+}
+
+extension BrightnessControlling {
+    public func invalidateDisplayCache() {}
 }
 
 /// Reads and writes brightness for the built-in panel when one is online.
 public struct DisplayBrightnessController: BrightnessControlling {
     private let displayServices: any BrightnessBackend
     private let ioDisplayConnect: any BrightnessBackend
+    private let displayCache: CachingOnlineDisplayProvider?
 
     public init() {
+        let cache = CachingOnlineDisplayProvider(inner: CoreGraphicsOnlineDisplayProvider())
         self.init(
-            displayServices: DisplayServicesBrightnessBackend(),
-            ioDisplayConnect: IODisplayConnectBrightnessBackend()
+            displayServices: DisplayServicesBrightnessBackend(
+                selector: PreferredBrightnessDisplaySelector(displays: cache)
+            ),
+            ioDisplayConnect: IODisplayConnectBrightnessBackend(),
+            displayCache: cache
         )
     }
 
     init(
         displayServices: any BrightnessBackend,
-        ioDisplayConnect: any BrightnessBackend
+        ioDisplayConnect: any BrightnessBackend,
+        displayCache: CachingOnlineDisplayProvider? = nil
     ) {
         self.displayServices = displayServices
         self.ioDisplayConnect = ioDisplayConnect
+        self.displayCache = displayCache
+    }
+
+    public func invalidateDisplayCache() {
+        displayCache?.invalidate()
     }
 
     public func snapshot() -> HUDBrightnessSnapshot {
@@ -80,6 +96,51 @@ struct PreferredBrightnessDisplaySelector: Sendable {
             return builtIn.id
         }
         return displays.mainDisplayID()
+    }
+}
+
+/// Caches the online display list until screen parameters change.
+final class CachingOnlineDisplayProvider: OnlineDisplayProviding, @unchecked Sendable {
+    private let inner: any OnlineDisplayProviding
+    private let lock = NSLock()
+    private var cachedDisplays: [OnlineDisplay]?
+    private var cachedMainID: CGDirectDisplayID?
+    private(set) var onlineDisplayFetchCount = 0
+    private(set) var mainDisplayFetchCount = 0
+
+    init(inner: any OnlineDisplayProviding) {
+        self.inner = inner
+    }
+
+    func invalidate() {
+        lock.lock()
+        cachedDisplays = nil
+        cachedMainID = nil
+        lock.unlock()
+    }
+
+    func onlineDisplays() -> [OnlineDisplay] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedDisplays {
+            return cachedDisplays
+        }
+        onlineDisplayFetchCount += 1
+        let displays = inner.onlineDisplays()
+        cachedDisplays = displays
+        return displays
+    }
+
+    func mainDisplayID() -> CGDirectDisplayID {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedMainID {
+            return cachedMainID
+        }
+        mainDisplayFetchCount += 1
+        let mainID = inner.mainDisplayID()
+        cachedMainID = mainID
+        return mainID
     }
 }
 

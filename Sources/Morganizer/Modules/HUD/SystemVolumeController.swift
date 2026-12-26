@@ -46,7 +46,7 @@ public struct SystemVolumeController: VolumeControlling {
         _ = writeMute(deviceID: deviceID, muted: muted)
     }
 
-    private func defaultOutputDeviceID() -> AudioDeviceID? {
+    internal func defaultOutputDeviceID() -> AudioDeviceID? {
         var deviceID = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var address = AudioObjectPropertyAddress(
@@ -245,5 +245,14 @@ extension SystemVolumeController {
 
     internal func resolvedOutputMuteChannels(deviceID: AudioDeviceID) -> [UInt32] {
         outputMuteChannels(deviceID: deviceID)
+    }
+
+    internal func hasVirtualMainVolume(deviceID: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        return AudioObjectHasProperty(deviceID, &address)
     }
 }
