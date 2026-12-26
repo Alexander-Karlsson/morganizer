@@ -48,4 +48,27 @@ final class ThemeTests: XCTestCase {
         XCTAssertLessThanOrEqual(MorganizerTheme.Size.compactPillMinWidth, 220)
         XCTAssertEqual(MorganizerTheme.Size.compactPillHeight, 32)
     }
+
+    func testIslandSecondaryTextStaysLightOnDarkChrome() {
+        XCTAssertEqual(MorganizerTheme.ColorToken.secondaryText, Color.white.opacity(0.82))
+    }
+
+    func testSettingsTextTokensFollowSystemLabelColors() {
+        XCTAssertEqual(
+            MorganizerTheme.ColorToken.settingsPrimaryText,
+            Color(nsColor: .labelColor)
+        )
+        XCTAssertEqual(
+            MorganizerTheme.ColorToken.settingsSecondaryText,
+            Color(nsColor: .secondaryLabelColor)
+        )
+        XCTAssertEqual(
+            MorganizerTheme.ColorToken.settingsPlaceholderText,
+            Color(nsColor: .secondaryLabelColor)
+        )
+        XCTAssertNotEqual(
+            MorganizerTheme.ColorToken.settingsSecondaryText,
+            MorganizerTheme.ColorToken.secondaryText
+        )
+    }
 }

@@ -64,7 +64,7 @@ struct AccessibilitySetupWindowView: View {
                     .font(.title2.weight(.semibold))
                 Text("Two steps, then Morganizer can manage windows and keyboard cleaning.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

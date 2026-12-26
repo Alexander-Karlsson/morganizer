@@ -126,7 +126,7 @@ struct ShelfSettingsView: View {
                 .font(.headline)
             Text("Stores copies of dropped files in Application Support. Use Quick Look or drag items out to share them elsewhere.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

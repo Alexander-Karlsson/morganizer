@@ -80,12 +80,12 @@ struct ScrollSettingsView: View {
             Toggle("Invert mouse scroll", isOn: invertBinding)
             Text("When on, vertical mouse-wheel direction is reversed. Trackpad scrolling is unchanged and still follows System Settings. Horizontal scrolling is not inverted. This needs Accessibility access.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if module.accessibilityNeeded {
                 Text("Accessibility access is required while mouse-wheel inversion is on.")
                     .font(.subheadline)
-                    .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 Button("Set up Accessibility") {
                     module.requestAccessibilityAccess()
                     AccessibilitySetupCoordinator.shared.openFromUserAction()
@@ -93,7 +93,7 @@ struct ScrollSettingsView: View {
             } else if module.tapFailed {
                 Text("Scroll inversion could not start. Grant Accessibility, then turn the setting off and on.")
                     .font(.subheadline)
-                    .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             }
             AccessibilitySettingsStatusView()
         }

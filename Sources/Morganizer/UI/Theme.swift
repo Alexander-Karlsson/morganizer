@@ -9,7 +9,12 @@ public enum MorganizerTheme {
         public static let hubRim = Color.white.opacity(0.12)
         public static let islandInnerSurface = Color.white.opacity(0.05)
         public static let accent = Color(red: 0.35, green: 0.62, blue: 1.0)
+        /// Island chrome is always dark, so this stays a light-on-dark token.
         public static let secondaryText = Color.white.opacity(0.82)
+        /// Settings windows follow system appearance; these track label colors.
+        public static let settingsPrimaryText = Color(nsColor: .labelColor)
+        public static let settingsSecondaryText = Color(nsColor: .secondaryLabelColor)
+        public static let settingsPlaceholderText = Color(nsColor: .secondaryLabelColor)
         public static let tabSelected = Color.white.opacity(0.14)
         public static let glassTint = Color.black.opacity(0.16)
         public static let specularTop = Color.white.opacity(0.38)

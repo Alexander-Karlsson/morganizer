@@ -185,7 +185,7 @@ struct ClipboardSettingsView: View {
             Toggle("Show Clipboard History with ⌘⇧V", isOn: $module.shortcutEnabled)
             Text("Keeps text, images and files. Skips concealed, transient, auto-generated and password-marked items. Window titles need Accessibility access.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             AccessibilitySettingsStatusView()
             Stepper(
@@ -196,12 +196,19 @@ struct ClipboardSettingsView: View {
                     .font(.caption)
             }
             Text("Excluded Apps").font(.headline)
-            Text("Ignore copies while these apps are active.").foregroundStyle(.secondary)
+            Text("Ignore copies while these apps are active.")
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             HStack(spacing: MorganizerTheme.Spacing.sm) {
-                TextField("App bundle ID", text: $bundleID, prompt: Text("App bundle ID"))
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(addCandidate)
+                TextField(
+                    "App bundle ID",
+                    text: $bundleID,
+                    prompt: Text("App bundle ID")
+                        .foregroundStyle(MorganizerTheme.ColorToken.settingsPlaceholderText)
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsPrimaryText)
+                .onSubmit(addCandidate)
                 Button("Add", action: addCandidate)
                     .disabled(!module.canAddExcludedApp(bundleID))
             }

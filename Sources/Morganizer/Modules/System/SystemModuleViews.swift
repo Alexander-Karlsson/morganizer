@@ -179,7 +179,7 @@ struct SystemSettingsView: View {
                 .font(.headline)
             Text("Live CPU, memory, and disk gauges, plus the processes using the most memory or CPU. Quit asks an app to close; Force Quit needs a confirmation. Prevent Sleep keeps the display awake. Keyboard Cleaning ignores keys for a short countdown and always offers click or hold to unlock. Keyboard Cleaning needs Accessibility access.")
                 .font(.subheadline)
-                .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             AccessibilitySettingsStatusView()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

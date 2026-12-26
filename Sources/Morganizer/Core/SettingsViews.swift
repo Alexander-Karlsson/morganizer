@@ -14,10 +14,13 @@ struct SettingsRootView: View {
             HStack(spacing: 0) {
                 List(selection: $selection) {
                     destination("General", icon: "gearshape", id: "general")
-                    Section("Modules") {
+                    Section {
                         ForEach(registry.modules, id: \.id) { module in
                             destination(module.title, icon: module.systemImage, id: module.id)
                         }
+                    } header: {
+                        Text("Modules")
+                            .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                     }
                     Section {
                         destination("About", icon: "info.circle", id: "about")
@@ -59,9 +62,10 @@ struct SettingsRootView: View {
     private func destination(_ title: String, icon: String, id: String) -> some View {
         Label {
             Text(title)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsPrimaryText)
         } icon: {
             Image(systemName: icon)
-                .foregroundStyle(selection == id ? Color.primary : Color.accentColor)
+                .foregroundStyle(selection == id ? MorganizerTheme.ColorToken.settingsPrimaryText : Color.accentColor)
         }
         .tag(id)
     }
@@ -89,7 +93,7 @@ private struct GeneralSettingsTab: View {
                 }
                 Text("Automatic uses the camera notch when the display has one, and a floating capsule on other displays.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             }
             Section("Keyboard shortcut") {
                 LabeledContent("Toggle island") {
@@ -125,7 +129,7 @@ private struct ModuleSettingsTab: View {
                     if !moduleIsEnabled {
                         Text("Enable this module to show it in the island.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                     }
                 } else {
                     Toggle("Show in island", isOn: moduleEnabledBinding)
@@ -166,12 +170,13 @@ struct AboutSettingsTab: View {
                 .frame(width: 88, height: 88)
             Text("Morganizer")
                 .font(.title2.bold())
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsPrimaryText)
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0")")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             Link("hej@golife.se", destination: URL(string: "mailto:hej@golife.se")!)
             Text("© GoLife AB 2026. Source-Available Non-Commercial license.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .padding(.top, 12)
         }
         .padding(24)
