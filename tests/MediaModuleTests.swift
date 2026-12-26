@@ -1,3 +1,5 @@
+import AppKit
+import QuartzCore
 import SwiftUI
 import XCTest
 @testable import MorganizerLib
@@ -293,6 +295,42 @@ final class PlaybackClientTests: XCTestCase {
     func testBundleIdentifiers() {
         XCTAssertEqual(PlaybackClient.music.bundleIdentifier, "com.apple.Music")
         XCTAssertNotEqual(PlaybackClient.streaming.bundleIdentifier, PlaybackClient.music.bundleIdentifier)
+    }
+}
+
+final class MediaEqualizerCoreAnimationTests: XCTestCase {
+    func testCollapsedEqualizerAnimatesBarHeightWithCoreAnimation() {
+        let view = MediaEqualizerNSView(
+            frame: NSRect(origin: .zero, size: MediaEqualizerCoreAnimation.canvasSize)
+        )
+        view.reduceMotion = false
+        view.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(view.barLayers.count, MediaEqualizerCoreAnimation.barCount)
+        for (index, layer) in view.barLayers.enumerated() {
+            let animation = layer.animation(forKey: MediaEqualizerCoreAnimation.animationKey) as? CABasicAnimation
+            XCTAssertEqual(animation?.keyPath, "bounds.size.height")
+            XCTAssertEqual(animation?.fromValue as? CGFloat, MediaEqualizerCoreAnimation.minHeight)
+            XCTAssertEqual(animation?.toValue as? CGFloat, MediaEqualizerCoreAnimation.maxHeight)
+            XCTAssertEqual(animation?.duration, MediaEqualizerCoreAnimation.durations[index])
+            XCTAssertEqual(animation?.repeatCount, .infinity)
+            XCTAssertTrue(animation?.autoreverses == true)
+            XCTAssertEqual(layer.cornerRadius, MediaEqualizerCoreAnimation.barWidth / 2)
+        }
+        XCTAssertEqual(view.accessibilityLabel(), "Playing")
+    }
+
+    func testReduceMotionUsesStaticBarHeightsWithoutAnimation() {
+        let view = MediaEqualizerNSView(
+            frame: NSRect(origin: .zero, size: MediaEqualizerCoreAnimation.canvasSize)
+        )
+        view.reduceMotion = true
+        view.layoutSubtreeIfNeeded()
+
+        for (index, layer) in view.barLayers.enumerated() {
+            XCTAssertNil(layer.animation(forKey: MediaEqualizerCoreAnimation.animationKey))
+            XCTAssertEqual(layer.bounds.height, MediaEqualizerCoreAnimation.reducedMotionHeights[index])
+        }
     }
 }
 
