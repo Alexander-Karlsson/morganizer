@@ -6,7 +6,9 @@ import SwiftUI
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = SettingsStore.shared
     private let registry = ModuleRegistry.shared
-    private let hotkey = GlobalHotkey()
+    private lazy var islandHotkey = IslandHotkeyController(settings: settings) { [weak self] in
+        self?.islandController?.toggleExpanded()
+    }
     private let appUpdater = AppUpdater.shared
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
@@ -26,7 +28,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         islandController?.show()
         configureMainMenu()
         configureMenuBar()
-        configureHotkey()
+        islandHotkey.start()
         LifecycleObserver.shared.start()
         registry.register(MediaModule())
         registry.register(NotesModule())
@@ -48,14 +50,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         islandController?.stop()
         registry.stopAll()
         LifecycleObserver.shared.stop()
-        hotkey.unregister()
-    }
-
-    private func configureHotkey() {
-        hotkey.onPressed = { [weak self] in
-            self?.islandController?.toggleExpanded()
-        }
-        hotkey.register()
+        islandHotkey.stop()
     }
 
     private func configureMenuBar() {
@@ -155,7 +150,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showSettingsWindow() {
         if settingsWindow == nil {
-            let view = SettingsRootView(settings: settings, registry: registry, appUpdater: appUpdater)
+            let view = SettingsRootView(
+                settings: settings,
+                registry: registry,
+                appUpdater: appUpdater,
+                islandHotkey: islandHotkey
+            )
             let window = NSWindow(
                 contentRect: NSRect(origin: .zero, size: SettingsRootView.size),
                 styleMask: [.titled, .closable],

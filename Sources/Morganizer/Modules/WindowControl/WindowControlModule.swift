@@ -187,7 +187,8 @@ public final class WindowControlModule: MorganizerModule {
         if let message = WindowControlShortcutConflict.message(
             for: shortcut,
             assigning: action,
-            in: shortcuts
+            in: shortcuts,
+            islandToggleShortcut: store.islandToggleShortcut
         ) {
             return message
         }

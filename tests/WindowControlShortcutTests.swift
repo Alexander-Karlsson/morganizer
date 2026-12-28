@@ -168,10 +168,37 @@ final class WindowControlShortcutTests: XCTestCase {
             WindowControlShortcutConflict.message(
                 for: MorganizerReservedShortcut.toggleIsland,
                 assigning: .center,
-                in: .defaults
+                in: .defaults,
+                islandToggleShortcut: MorganizerReservedShortcut.toggleIsland
             ),
             "Already used by the island."
         )
+    }
+
+    func testChangingIslandShortcutUpdatesWindowControlReservations() {
+        let settings = SettingsStore(defaults: defaults)
+        let module = WindowControlModule(
+            system: InactiveWindowControlSystem(),
+            hotkey: RecordingHotkey(),
+            resizeTap: ShortcutTestResizeTap(),
+            arrowTap: ShortcutTestArrowTap(),
+            dragTap: ShortcutTestDragTap(),
+            preview: ShortcutTestPreview(),
+            defaults: defaults
+        )
+        let optionSpace = MorganizerReservedShortcut.toggleIsland
+        let custom = KeyboardShortcut(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(optionKey))
+        XCTAssertEqual(module.applyShortcut(optionSpace, for: .center), "Already used by the island.")
+
+        settings.islandToggleShortcut = custom
+        XCTAssertEqual(module.applyShortcut(custom, for: .center), "Already used by the island.")
+        XCTAssertNil(module.applyShortcut(optionSpace, for: .center))
+        XCTAssertEqual(store.load().center, optionSpace)
+
+        var storedConflict = WindowControlShortcutSet.defaults
+        storedConflict.center = custom
+        store.save(storedConflict)
+        XCTAssertEqual(store.load(), .defaults)
     }
 
     func testRejectsShortcutWithoutRequiredModifier() {
