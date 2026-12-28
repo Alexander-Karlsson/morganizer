@@ -471,6 +471,7 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(
             system: MockWindowControlSystem(),
             hotkey: MockWindowControlHotkey(),
+            resizeTap: IdleWindowControlResizeTap(),
             defaults: defaults
         )
         XCTAssertEqual(module.id, "window-control")
@@ -486,7 +487,12 @@ final class WindowControlModuleTests: XCTestCase {
         let hotkey = MockWindowControlHotkey()
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        let module = WindowControlModule(
+            system: system,
+            hotkey: hotkey,
+            resizeTap: IdleWindowControlResizeTap(),
+            defaults: defaults
+        )
 
         module.start()
         module.start()
@@ -505,7 +511,12 @@ final class WindowControlModuleTests: XCTestCase {
         let hotkey = MockWindowControlHotkey()
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        let module = WindowControlModule(
+            system: system,
+            hotkey: hotkey,
+            resizeTap: IdleWindowControlResizeTap(),
+            defaults: defaults
+        )
         module.start()
 
         hotkey.press(.center)
@@ -521,7 +532,12 @@ final class WindowControlModuleTests: XCTestCase {
         let hotkey = MockWindowControlHotkey()
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        let module = WindowControlModule(
+            system: system,
+            hotkey: hotkey,
+            resizeTap: IdleWindowControlResizeTap(),
+            defaults: defaults
+        )
         module.start()
 
         hotkey.press(.moveToNextDisplay)
@@ -544,7 +560,12 @@ final class WindowControlModuleTests: XCTestCase {
         let hotkey = MockWindowControlHotkey()
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        let module = WindowControlModule(
+            system: system,
+            hotkey: hotkey,
+            resizeTap: IdleWindowControlResizeTap(),
+            defaults: defaults
+        )
         module.start()
 
         hotkey.press(.forceSixteenNine)
@@ -662,6 +683,7 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(
             system: system,
             hotkey: MockWindowControlHotkey(),
+            resizeTap: IdleWindowControlResizeTap(),
             defaults: defaults
         )
         module.start()
@@ -677,6 +699,7 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(
             system: system,
             hotkey: MockWindowControlHotkey(),
+            resizeTap: IdleWindowControlResizeTap(),
             defaults: defaults
         )
         module.refreshAccessibilityStatus()
@@ -697,6 +720,7 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(
             system: system,
             hotkey: MockWindowControlHotkey(),
+            resizeTap: IdleWindowControlResizeTap(),
             defaults: defaults,
             trustPollInterval: 0.15
         )
@@ -733,6 +757,7 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(
             system: system,
             hotkey: MockWindowControlHotkey(),
+            resizeTap: IdleWindowControlResizeTap(),
             defaults: defaults,
             trustPollInterval: 0.15
         )
@@ -762,6 +787,7 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(
             system: system,
             hotkey: hotkey,
+            resizeTap: IdleWindowControlResizeTap(),
             defaults: defaults,
             trustPollInterval: 0.15
         )
@@ -790,5 +816,20 @@ final class WindowControlModuleTests: XCTestCase {
         XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapRightHalf), 5)
         XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .fillVisibleFrame), 6)
         XCTAssertNil(WindowControlCarbonHotkey.action(for: 99))
+    }
+}
+
+private final class IdleWindowControlResizeTap: WindowControlResizeTapping {
+    var onEvent: ((WindowControlResizePointerEvent) -> Bool)?
+    private(set) var isTapping = false
+
+    func start() -> Bool {
+        isTapping = true
+        return true
+    }
+
+    func stop() {
+        isTapping = false
+        onEvent = nil
     }
 }

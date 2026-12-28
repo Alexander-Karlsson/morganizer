@@ -129,6 +129,13 @@ enum WindowControlAX {
         return value as? Bool
     }
 
+    static func stringAttribute(_ element: AXUIElement, _ attribute: CFString) -> String? {
+        var value: AnyObject?
+        let status = AXUIElementCopyAttributeValue(element, attribute, &value)
+        guard status == .success, let value else { return nil }
+        return value as? String
+    }
+
     @discardableResult
     static func setPosition(_ element: AXUIElement, _ origin: CGPoint) -> Bool {
         var point = origin
