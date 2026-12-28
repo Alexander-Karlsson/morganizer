@@ -21,6 +21,11 @@ public final class ModuleRegistry: ObservableObject {
                 self?.objectWillChange.send()
             }
             .store(in: &cancellables)
+        settings.islandModuleOrderChanged
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
     }
 
     public func register(_ module: any MorganizerModule) {
@@ -43,7 +48,29 @@ public final class ModuleRegistry: ObservableObject {
 
     /// Enabled modules that should appear as tabs in the expanded Island.
     public func islandModules() -> [any MorganizerModule] {
-        enabledModules().filter { settings.isModuleShownInIsland(id: $0.id) }
+        let visible = enabledModules().filter { settings.preferredShowInIsland(id: $0.id) }
+        var unsorted = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
+        let ordered = settings.islandModuleOrder.compactMap { unsorted.removeValue(forKey: $0) }
+        return ordered + visible.filter { unsorted[$0.id] != nil }
+    }
+
+    public func moveIslandModule(id draggedID: String, toIndex targetIndex: Int) {
+        var visibleIDs = islandModules().map(\.id)
+        guard let fromIndex = visibleIDs.firstIndex(of: draggedID) else { return }
+        let toIndex = min(max(targetIndex, 0), visibleIDs.count - 1)
+        guard fromIndex != toIndex else { return }
+
+        visibleIDs.remove(at: fromIndex)
+        visibleIDs.insert(draggedID, at: toIndex)
+
+        let savedOrder = settings.islandModuleOrder
+        let savedIDs = Set(savedOrder)
+        let fullOrder = savedOrder + modules.map(\.id).filter { !savedIDs.contains($0) }
+        let visibleSet = Set(visibleIDs)
+        var reordered = visibleIDs.makeIterator()
+        settings.islandModuleOrder = fullOrder.map { id in
+            visibleSet.contains(id) ? (reordered.next() ?? id) : id
+        }
     }
 
     public func module(id: String) -> (any MorganizerModule)? {

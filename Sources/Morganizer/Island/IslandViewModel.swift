@@ -24,6 +24,7 @@ public final class IslandViewModel: ObservableObject {
     private var hoverEnterWorkItem: DispatchWorkItem?
     private var hoverExitWorkItem: DispatchWorkItem?
     private var keepExpandedAfterDrop = false
+    private var tabDragPointerExited: Bool?
 
     public init() {}
 
@@ -33,6 +34,7 @@ public final class IslandViewModel: ObservableObject {
 
     public func resetForLaunch() {
         cancelHoverTimers()
+        tabDragPointerExited = nil
         expanded = false
         pinnedOpen = false
         fileDragActive = false
@@ -42,6 +44,7 @@ public final class IslandViewModel: ObservableObject {
 
     public func stop() {
         cancelHoverTimers()
+        tabDragPointerExited = nil
         fileDragActive = false
         fileDragSessionActive = false
         keepExpandedAfterDrop = false
@@ -71,6 +74,7 @@ public final class IslandViewModel: ObservableObject {
     public func hoverEntered() {
         hoverExitWorkItem?.cancel()
         hoverExitWorkItem = nil
+        if tabDragPointerExited != nil { tabDragPointerExited = false }
         keepExpandedAfterDrop = false
         guard !expanded else { return }
 
@@ -88,6 +92,10 @@ public final class IslandViewModel: ObservableObject {
         hoverEnterWorkItem = nil
         guard !fileDragActive else { return }
         guard expanded, !pinnedOpen else { return }
+        if tabDragPointerExited != nil {
+            tabDragPointerExited = true
+            return
+        }
 
         hoverExitWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -95,6 +103,19 @@ public final class IslandViewModel: ObservableObject {
         }
         hoverExitWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + MorganizerTheme.hoverExitGrace, execute: work)
+    }
+
+    func beginTabDrag() {
+        guard tabDragPointerExited == nil else { return }
+        tabDragPointerExited = hoverExitWorkItem != nil
+        hoverExitWorkItem?.cancel()
+        hoverExitWorkItem = nil
+    }
+
+    func endTabDrag() {
+        guard let pointerExited = tabDragPointerExited else { return }
+        tabDragPointerExited = nil
+        if pointerExited { hoverExited() }
     }
 
     /// Compact chrome tapped — expand and pin.
@@ -165,6 +186,7 @@ public final class IslandViewModel: ObservableObject {
 
     public func collapse() {
         cancelHoverTimers()
+        tabDragPointerExited = nil
         fileDragActive = false
         fileDragSessionActive = false
         keepExpandedAfterDrop = false

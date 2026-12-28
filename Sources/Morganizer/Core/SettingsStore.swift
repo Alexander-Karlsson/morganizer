@@ -21,11 +21,28 @@ public final class SettingsStore: ObservableObject {
         public static let launchAtLogin = "launchAtLogin"
         public static let showMenuBarItem = "showMenuBarItem"
         public static let islandStyle = "islandStyle"
+        public static let islandModuleOrder = "islandModuleOrder"
         public static let accessibilitySetupDismissed = "accessibilitySetupDismissed"
     }
 
     let moduleEnabledChanged = PassthroughSubject<ModuleEnabledChange, Never>()
     let moduleIslandVisibilityChanged = PassthroughSubject<ModuleIslandVisibilityChange, Never>()
+    let islandModuleOrderChanged = PassthroughSubject<[String], Never>()
+
+    public var islandModuleOrder: [String] {
+        get {
+            let stored = defaults.array(forKey: Self.storageKey(Key.islandModuleOrder)) ?? []
+            return Self.sanitizedModuleOrder(stored.compactMap { $0 as? String })
+        }
+        set {
+            let order = Self.sanitizedModuleOrder(newValue)
+            let previous = islandModuleOrder
+            defaults.set(order, forKey: Self.storageKey(Key.islandModuleOrder))
+            guard order != previous else { return }
+            islandModuleOrderChanged.send(order)
+            objectWillChange.send()
+        }
+    }
 
     @Published public var launchAtLogin: Bool {
         didSet { defaults.set(launchAtLogin, forKey: Self.storageKey(Key.launchAtLogin)) }
@@ -107,6 +124,12 @@ public final class SettingsStore: ObservableObject {
 
     public func moduleShowInIslandKey(_ id: String) -> String {
         Self.storageKey("module.\(id).showInIsland")
+    }
+
+    private static func sanitizedModuleOrder(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     private static func storageKey(_ key: String) -> String {
