@@ -129,6 +129,35 @@ public enum WindowControlGeometry {
         return clamped(centered, inside: visibleFrame, resizeIfNeeded: false)
     }
 
+    /// Left half of `visibleFrame`. Odd leftover pixels go to the right half so the two tiles meet.
+    public static func leftHalfFrame(visibleFrame: CGRect) -> CGRect {
+        let width = (visibleFrame.width / 2).rounded(.down)
+        let frame = CGRect(
+            x: visibleFrame.minX,
+            y: visibleFrame.minY,
+            width: width,
+            height: visibleFrame.height
+        )
+        return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    /// Fills `visibleFrame` without entering a native fullscreen Space.
+    public static func fillVisibleFrame(_ visibleFrame: CGRect) -> CGRect {
+        clamped(visibleFrame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    /// Right half of `visibleFrame`, including any leftover pixel from an odd width.
+    public static func rightHalfFrame(visibleFrame: CGRect) -> CGRect {
+        let leftWidth = (visibleFrame.width / 2).rounded(.down)
+        let frame = CGRect(
+            x: visibleFrame.minX + leftWidth,
+            y: visibleFrame.minY,
+            width: visibleFrame.width - leftWidth,
+            height: visibleFrame.height
+        )
+        return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
     public static func visibleFrame(
         for windowFrame: CGRect,
         screens: [WindowControlScreen]

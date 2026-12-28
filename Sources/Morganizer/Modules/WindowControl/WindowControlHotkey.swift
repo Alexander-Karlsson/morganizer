@@ -14,6 +14,9 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
     public static let moveID: UInt32 = 1
     public static let sixteenNineID: UInt32 = 2
     public static let centerID: UInt32 = 3
+    public static let snapLeftID: UInt32 = 4
+    public static let snapRightID: UInt32 = 5
+    public static let fillVisibleID: UInt32 = 6
 
     public var onAction: ((WindowControlAction) -> Void)?
 
@@ -77,6 +80,15 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         if !registerHotKey(id: Self.centerID, shortcut: shortcuts.center) {
             failures.insert(.center)
         }
+        if !registerHotKey(id: Self.snapLeftID, shortcut: shortcuts.snapLeftHalf) {
+            failures.insert(.snapLeftHalf)
+        }
+        if !registerHotKey(id: Self.snapRightID, shortcut: shortcuts.snapRightHalf) {
+            failures.insert(.snapRightHalf)
+        }
+        if !registerHotKey(id: Self.fillVisibleID, shortcut: shortcuts.fillVisibleFrame) {
+            failures.insert(.fillVisibleFrame)
+        }
         return failures
     }
 
@@ -96,6 +108,9 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         case moveID: return .moveToNextDisplay
         case sixteenNineID: return .forceSixteenNine
         case centerID: return .center
+        case snapLeftID: return .snapLeftHalf
+        case snapRightID: return .snapRightHalf
+        case fillVisibleID: return .fillVisibleFrame
         default: return nil
         }
     }
@@ -105,6 +120,9 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         case .moveToNextDisplay: return moveID
         case .forceSixteenNine: return sixteenNineID
         case .center: return centerID
+        case .snapLeftHalf: return snapLeftID
+        case .snapRightHalf: return snapRightID
+        case .fillVisibleFrame: return fillVisibleID
         }
     }
 
@@ -131,4 +149,7 @@ public enum WindowControlShortcut {
     public static var moveDisplay: String { WindowControlShortcutSet.defaults.moveToNextDisplay.displayString }
     public static var sixteenNine: String { WindowControlShortcutSet.defaults.forceSixteenNine.displayString }
     public static var center: String { WindowControlShortcutSet.defaults.center.displayString }
+    public static var snapLeft: String { WindowControlShortcutSet.defaults.snapLeftHalf.displayString }
+    public static var snapRight: String { WindowControlShortcutSet.defaults.snapRightHalf.displayString }
+    public static var fillVisible: String { WindowControlShortcutSet.defaults.fillVisibleFrame.displayString }
 }
