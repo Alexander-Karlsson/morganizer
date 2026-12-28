@@ -1,7 +1,11 @@
 import AppKit
 
 public enum NotchLayout {
-    public static let liveWingWidth: CGFloat = 48
+    public static let liveWingWidth: CGFloat = 72
+    /// Outer inset that keeps live-wing glyphs inside the notch silhouette.
+    public static let liveWingOuterInset: CGFloat = 12
+    /// Inner inset between live-wing content and the hardware notch gap.
+    public static let liveWingInnerInset: CGFloat = 6
     public static let nonNotchCompactWidth: CGFloat = 196
     public static let nonNotchCompactHeight: CGFloat = 32
     public static let compactMinBodyHeight: CGFloat = 32
