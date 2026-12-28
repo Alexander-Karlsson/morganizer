@@ -369,6 +369,27 @@ final class WindowControlGeometryHalfTests: XCTestCase {
         XCTAssertEqual(left.width, 640)
         XCTAssertEqual(right.width, 640)
     }
+
+    func testFillVisibleFrameMatchesPrimaryVisibleFrame() {
+        let visible = WindowControlFixtures.primary.visibleFrame
+        let filled = WindowControlGeometry.fillVisibleFrame(visible)
+        XCTAssertEqual(filled, visible)
+    }
+
+    func testFillVisibleFrameUsesSecondaryAndOffsetDisplays() {
+        XCTAssertEqual(
+            WindowControlGeometry.fillVisibleFrame(WindowControlFixtures.right.visibleFrame),
+            WindowControlFixtures.right.visibleFrame
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.fillVisibleFrame(WindowControlFixtures.left.visibleFrame),
+            WindowControlFixtures.left.visibleFrame
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.fillVisibleFrame(WindowControlFixtures.above.visibleFrame),
+            WindowControlFixtures.above.visibleFrame
+        )
+    }
 }
 
 private final class MockWindowControlSystem: WindowControlSystemBridging {
@@ -601,6 +622,30 @@ final class WindowControlModuleTests: XCTestCase {
         module.stop()
     }
 
+    func testFillVisibleHotkeyUsesOwningDisplayVisibleFrame() {
+        let system = MockWindowControlSystem()
+        system.trusted = true
+        let appKit = CGRect(x: 1600, y: 80, width: 400, height: 300)
+        system.focusedAXFrame = WindowControlGeometry.axFrame(fromAppKit: appKit, primaryMaxY: 900)
+        let hotkey = MockWindowControlHotkey()
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        module.start()
+
+        hotkey.press(.fillVisibleFrame)
+        let filled = WindowControlGeometry.appKitFrame(
+            fromAX: system.appliedAXFrames[0],
+            primaryMaxY: 900
+        )
+        let visible = WindowControlFixtures.right.visibleFrame
+        XCTAssertEqual(filled.minX, visible.minX, accuracy: 0.001)
+        XCTAssertEqual(filled.minY, visible.minY, accuracy: 0.001)
+        XCTAssertEqual(filled.width, visible.width, accuracy: 0.001)
+        XCTAssertEqual(filled.height, visible.height, accuracy: 0.001)
+        module.stop()
+    }
+
     func testSingleDisplayMoveIsNoOp() {
         let system = MockWindowControlSystem()
         system.trusted = true
@@ -740,8 +785,10 @@ final class WindowControlModuleTests: XCTestCase {
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 3), .center)
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 4), .snapLeftHalf)
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 5), .snapRightHalf)
+        XCTAssertEqual(WindowControlCarbonHotkey.action(for: 6), .fillVisibleFrame)
         XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapLeftHalf), 4)
         XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapRightHalf), 5)
+        XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .fillVisibleFrame), 6)
         XCTAssertNil(WindowControlCarbonHotkey.action(for: 99))
     }
 }

@@ -141,6 +141,11 @@ public enum WindowControlGeometry {
         return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
     }
 
+    /// Fills `visibleFrame` without entering a native fullscreen Space.
+    public static func fillVisibleFrame(_ visibleFrame: CGRect) -> CGRect {
+        clamped(visibleFrame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
     /// Right half of `visibleFrame`, including any leftover pixel from an odd width.
     public static func rightHalfFrame(visibleFrame: CGRect) -> CGRect {
         let leftWidth = (visibleFrame.width / 2).rounded(.down)

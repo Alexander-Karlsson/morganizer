@@ -29,17 +29,20 @@ final class WindowControlShortcutTests: XCTestCase {
         XCTAssertEqual(defaults.center.keyCode, UInt32(kVK_ANSI_C))
         XCTAssertEqual(defaults.snapLeftHalf.keyCode, UInt32(kVK_LeftArrow))
         XCTAssertEqual(defaults.snapRightHalf.keyCode, UInt32(kVK_RightArrow))
+        XCTAssertEqual(defaults.fillVisibleFrame.keyCode, UInt32(kVK_UpArrow))
         let modifiers = UInt32(controlKey | optionKey)
         XCTAssertEqual(defaults.moveToNextDisplay.modifiers, modifiers)
         XCTAssertEqual(defaults.forceSixteenNine.modifiers, modifiers)
         XCTAssertEqual(defaults.center.modifiers, modifiers)
         XCTAssertEqual(defaults.snapLeftHalf.modifiers, modifiers)
         XCTAssertEqual(defaults.snapRightHalf.modifiers, modifiers)
+        XCTAssertEqual(defaults.fillVisibleFrame.modifiers, modifiers)
         XCTAssertEqual(defaults.moveToNextDisplay.displayString, "⌃⌥M")
         XCTAssertEqual(defaults.forceSixteenNine.displayString, "⌃⌥F")
         XCTAssertEqual(defaults.center.displayString, "⌃⌥C")
         XCTAssertEqual(defaults.snapLeftHalf.displayString, "⌃⌥←")
         XCTAssertEqual(defaults.snapRightHalf.displayString, "⌃⌥→")
+        XCTAssertEqual(defaults.fillVisibleFrame.displayString, "⌃⌥↑")
     }
 
     func testShortcutRoundTripSerialization() throws {
@@ -318,7 +321,7 @@ final class WindowControlShortcutTests: XCTestCase {
             keyCode: UInt32(kVK_Space),
             modifiers: UInt32(controlKey | optionKey)
         )
-        XCTAssertEqual(custom.compactLabel, "⌃⌥M  ⌃⌥F  ⌃⌥Space  ⌃⌥←  ⌃⌥→")
+        XCTAssertEqual(custom.compactLabel, "⌃⌥M  ⌃⌥F  ⌃⌥Space  ⌃⌥←  ⌃⌥→  ⌃⌥↑")
     }
 
     func testLegacyStoredShortcutsGainHalfSnapDefaults() throws {
@@ -340,7 +343,33 @@ final class WindowControlShortcutTests: XCTestCase {
         XCTAssertEqual(loaded.center, legacy.center)
         XCTAssertEqual(loaded.snapLeftHalf, WindowControlShortcutSet.defaults.snapLeftHalf)
         XCTAssertEqual(loaded.snapRightHalf, WindowControlShortcutSet.defaults.snapRightHalf)
+        XCTAssertEqual(loaded.fillVisibleFrame, WindowControlShortcutSet.defaults.fillVisibleFrame)
         XCTAssertEqual(loaded.moveToNextDisplay, WindowControlShortcutSet.defaults.moveToNextDisplay)
+    }
+
+    func testStoredHalfSnapShortcutsGainFillVisibleDefault() throws {
+        struct HalfSnapShortcutSet: Encodable {
+            var moveToNextDisplay: KeyboardShortcut
+            var forceSixteenNine: KeyboardShortcut
+            var center: KeyboardShortcut
+            var snapLeftHalf: KeyboardShortcut
+            var snapRightHalf: KeyboardShortcut
+        }
+        let stored = HalfSnapShortcutSet(
+            moveToNextDisplay: WindowControlShortcutSet.defaults.moveToNextDisplay,
+            forceSixteenNine: WindowControlShortcutSet.defaults.forceSixteenNine,
+            center: WindowControlShortcutSet.defaults.center,
+            snapLeftHalf: KeyboardShortcut(
+                keyCode: UInt32(kVK_ANSI_J),
+                modifiers: UInt32(controlKey | optionKey)
+            ),
+            snapRightHalf: WindowControlShortcutSet.defaults.snapRightHalf
+        )
+        defaults.set(try JSONEncoder().encode(stored), forKey: WindowControlShortcutStore.defaultsKey)
+        let loaded = store.load()
+        XCTAssertEqual(loaded.snapLeftHalf, stored.snapLeftHalf)
+        XCTAssertEqual(loaded.snapRightHalf, stored.snapRightHalf)
+        XCTAssertEqual(loaded.fillVisibleFrame, WindowControlShortcutSet.defaults.fillVisibleFrame)
     }
 
     func testRejectsDuplicateHalfSnapShortcut() {

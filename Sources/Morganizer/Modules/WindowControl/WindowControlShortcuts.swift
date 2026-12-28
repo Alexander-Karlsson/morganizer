@@ -7,6 +7,7 @@ public enum WindowControlAction: Equatable, Hashable, Sendable, CaseIterable {
     case center
     case snapLeftHalf
     case snapRightHalf
+    case fillVisibleFrame
 
     public var settingsTitle: String {
         switch self {
@@ -15,6 +16,7 @@ public enum WindowControlAction: Equatable, Hashable, Sendable, CaseIterable {
         case .center: return "Center Window"
         case .snapLeftHalf: return "Snap to Left Half"
         case .snapRightHalf: return "Snap to Right Half"
+        case .fillVisibleFrame: return "Fill Visible Frame"
         }
     }
 
@@ -25,6 +27,7 @@ public enum WindowControlAction: Equatable, Hashable, Sendable, CaseIterable {
         case .center: return "Center on display"
         case .snapLeftHalf: return "Snap to left half"
         case .snapRightHalf: return "Snap to right half"
+        case .fillVisibleFrame: return "Fill visible frame"
         }
     }
 }
@@ -35,6 +38,7 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
     public var center: KeyboardShortcut
     public var snapLeftHalf: KeyboardShortcut
     public var snapRightHalf: KeyboardShortcut
+    public var fillVisibleFrame: KeyboardShortcut
 
     public static let defaults = WindowControlShortcutSet(
         moveToNextDisplay: KeyboardShortcut(
@@ -56,6 +60,10 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
         snapRightHalf: KeyboardShortcut(
             keyCode: UInt32(kVK_RightArrow),
             modifiers: UInt32(controlKey | optionKey)
+        ),
+        fillVisibleFrame: KeyboardShortcut(
+            keyCode: UInt32(kVK_UpArrow),
+            modifiers: UInt32(controlKey | optionKey)
         )
     )
 
@@ -64,13 +72,15 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
         forceSixteenNine: KeyboardShortcut,
         center: KeyboardShortcut,
         snapLeftHalf: KeyboardShortcut,
-        snapRightHalf: KeyboardShortcut
+        snapRightHalf: KeyboardShortcut,
+        fillVisibleFrame: KeyboardShortcut
     ) {
         self.moveToNextDisplay = moveToNextDisplay
         self.forceSixteenNine = forceSixteenNine
         self.center = center
         self.snapLeftHalf = snapLeftHalf
         self.snapRightHalf = snapRightHalf
+        self.fillVisibleFrame = fillVisibleFrame
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -79,6 +89,7 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
         case center
         case snapLeftHalf
         case snapRightHalf
+        case fillVisibleFrame
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,6 +115,10 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
             KeyboardShortcut.self,
             forKey: .snapRightHalf
         ) ?? fallback.snapRightHalf
+        fillVisibleFrame = try container.decodeIfPresent(
+            KeyboardShortcut.self,
+            forKey: .fillVisibleFrame
+        ) ?? fallback.fillVisibleFrame
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -113,6 +128,7 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
         try container.encode(center, forKey: .center)
         try container.encode(snapLeftHalf, forKey: .snapLeftHalf)
         try container.encode(snapRightHalf, forKey: .snapRightHalf)
+        try container.encode(fillVisibleFrame, forKey: .fillVisibleFrame)
     }
 
     public subscript(_ action: WindowControlAction) -> KeyboardShortcut {
@@ -123,6 +139,7 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
             case .center: return center
             case .snapLeftHalf: return snapLeftHalf
             case .snapRightHalf: return snapRightHalf
+            case .fillVisibleFrame: return fillVisibleFrame
             }
         }
         set {
@@ -132,6 +149,7 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
             case .center: center = newValue
             case .snapLeftHalf: snapLeftHalf = newValue
             case .snapRightHalf: snapRightHalf = newValue
+            case .fillVisibleFrame: fillVisibleFrame = newValue
             }
         }
     }

@@ -16,6 +16,7 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
     public static let centerID: UInt32 = 3
     public static let snapLeftID: UInt32 = 4
     public static let snapRightID: UInt32 = 5
+    public static let fillVisibleID: UInt32 = 6
 
     public var onAction: ((WindowControlAction) -> Void)?
 
@@ -85,6 +86,9 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         if !registerHotKey(id: Self.snapRightID, shortcut: shortcuts.snapRightHalf) {
             failures.insert(.snapRightHalf)
         }
+        if !registerHotKey(id: Self.fillVisibleID, shortcut: shortcuts.fillVisibleFrame) {
+            failures.insert(.fillVisibleFrame)
+        }
         return failures
     }
 
@@ -106,6 +110,7 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         case centerID: return .center
         case snapLeftID: return .snapLeftHalf
         case snapRightID: return .snapRightHalf
+        case fillVisibleID: return .fillVisibleFrame
         default: return nil
         }
     }
@@ -117,6 +122,7 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         case .center: return centerID
         case .snapLeftHalf: return snapLeftID
         case .snapRightHalf: return snapRightID
+        case .fillVisibleFrame: return fillVisibleID
         }
     }
 
@@ -145,4 +151,5 @@ public enum WindowControlShortcut {
     public static var center: String { WindowControlShortcutSet.defaults.center.displayString }
     public static var snapLeft: String { WindowControlShortcutSet.defaults.snapLeftHalf.displayString }
     public static var snapRight: String { WindowControlShortcutSet.defaults.snapRightHalf.displayString }
+    public static var fillVisible: String { WindowControlShortcutSet.defaults.fillVisibleFrame.displayString }
 }

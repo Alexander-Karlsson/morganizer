@@ -215,6 +215,12 @@ public final class WindowControlModule: MorganizerModule {
                 screens: layout.screens
             ) else { return nil }
             return WindowControlGeometry.rightHalfFrame(visibleFrame: visible)
+        case .fillVisibleFrame:
+            guard let visible = WindowControlGeometry.visibleFrame(
+                for: windowFrame,
+                screens: layout.screens
+            ) else { return nil }
+            return WindowControlGeometry.fillVisibleFrame(visible)
         }
     }
 
