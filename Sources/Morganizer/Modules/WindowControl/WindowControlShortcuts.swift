@@ -5,12 +5,16 @@ public enum WindowControlAction: Equatable, Hashable, Sendable, CaseIterable {
     case moveToNextDisplay
     case forceSixteenNine
     case center
+    case snapLeftHalf
+    case snapRightHalf
 
     public var settingsTitle: String {
         switch self {
         case .moveToNextDisplay: return "Move to Next Display"
         case .forceSixteenNine: return "Resize to 16:9"
         case .center: return "Center Window"
+        case .snapLeftHalf: return "Snap to Left Half"
+        case .snapRightHalf: return "Snap to Right Half"
         }
     }
 
@@ -19,6 +23,8 @@ public enum WindowControlAction: Equatable, Hashable, Sendable, CaseIterable {
         case .moveToNextDisplay: return "Move to next display"
         case .forceSixteenNine: return "Force 16:9"
         case .center: return "Center on display"
+        case .snapLeftHalf: return "Snap to left half"
+        case .snapRightHalf: return "Snap to right half"
         }
     }
 }
@@ -27,6 +33,8 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
     public var moveToNextDisplay: KeyboardShortcut
     public var forceSixteenNine: KeyboardShortcut
     public var center: KeyboardShortcut
+    public var snapLeftHalf: KeyboardShortcut
+    public var snapRightHalf: KeyboardShortcut
 
     public static let defaults = WindowControlShortcutSet(
         moveToNextDisplay: KeyboardShortcut(
@@ -40,17 +48,71 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
         center: KeyboardShortcut(
             keyCode: UInt32(kVK_ANSI_C),
             modifiers: UInt32(controlKey | optionKey)
+        ),
+        snapLeftHalf: KeyboardShortcut(
+            keyCode: UInt32(kVK_LeftArrow),
+            modifiers: UInt32(controlKey | optionKey)
+        ),
+        snapRightHalf: KeyboardShortcut(
+            keyCode: UInt32(kVK_RightArrow),
+            modifiers: UInt32(controlKey | optionKey)
         )
     )
 
     public init(
         moveToNextDisplay: KeyboardShortcut,
         forceSixteenNine: KeyboardShortcut,
-        center: KeyboardShortcut
+        center: KeyboardShortcut,
+        snapLeftHalf: KeyboardShortcut,
+        snapRightHalf: KeyboardShortcut
     ) {
         self.moveToNextDisplay = moveToNextDisplay
         self.forceSixteenNine = forceSixteenNine
         self.center = center
+        self.snapLeftHalf = snapLeftHalf
+        self.snapRightHalf = snapRightHalf
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case moveToNextDisplay
+        case forceSixteenNine
+        case center
+        case snapLeftHalf
+        case snapRightHalf
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = Self.defaults
+        moveToNextDisplay = try container.decodeIfPresent(
+            KeyboardShortcut.self,
+            forKey: .moveToNextDisplay
+        ) ?? fallback.moveToNextDisplay
+        forceSixteenNine = try container.decodeIfPresent(
+            KeyboardShortcut.self,
+            forKey: .forceSixteenNine
+        ) ?? fallback.forceSixteenNine
+        center = try container.decodeIfPresent(
+            KeyboardShortcut.self,
+            forKey: .center
+        ) ?? fallback.center
+        snapLeftHalf = try container.decodeIfPresent(
+            KeyboardShortcut.self,
+            forKey: .snapLeftHalf
+        ) ?? fallback.snapLeftHalf
+        snapRightHalf = try container.decodeIfPresent(
+            KeyboardShortcut.self,
+            forKey: .snapRightHalf
+        ) ?? fallback.snapRightHalf
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(moveToNextDisplay, forKey: .moveToNextDisplay)
+        try container.encode(forceSixteenNine, forKey: .forceSixteenNine)
+        try container.encode(center, forKey: .center)
+        try container.encode(snapLeftHalf, forKey: .snapLeftHalf)
+        try container.encode(snapRightHalf, forKey: .snapRightHalf)
     }
 
     public subscript(_ action: WindowControlAction) -> KeyboardShortcut {
@@ -59,6 +121,8 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
             case .moveToNextDisplay: return moveToNextDisplay
             case .forceSixteenNine: return forceSixteenNine
             case .center: return center
+            case .snapLeftHalf: return snapLeftHalf
+            case .snapRightHalf: return snapRightHalf
             }
         }
         set {
@@ -66,6 +130,8 @@ public struct WindowControlShortcutSet: Codable, Equatable, Sendable {
             case .moveToNextDisplay: moveToNextDisplay = newValue
             case .forceSixteenNine: forceSixteenNine = newValue
             case .center: center = newValue
+            case .snapLeftHalf: snapLeftHalf = newValue
+            case .snapRightHalf: snapRightHalf = newValue
             }
         }
     }

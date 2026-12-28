@@ -27,13 +27,19 @@ final class WindowControlShortcutTests: XCTestCase {
         XCTAssertEqual(defaults.moveToNextDisplay.keyCode, UInt32(kVK_ANSI_M))
         XCTAssertEqual(defaults.forceSixteenNine.keyCode, UInt32(kVK_ANSI_F))
         XCTAssertEqual(defaults.center.keyCode, UInt32(kVK_ANSI_C))
+        XCTAssertEqual(defaults.snapLeftHalf.keyCode, UInt32(kVK_LeftArrow))
+        XCTAssertEqual(defaults.snapRightHalf.keyCode, UInt32(kVK_RightArrow))
         let modifiers = UInt32(controlKey | optionKey)
         XCTAssertEqual(defaults.moveToNextDisplay.modifiers, modifiers)
         XCTAssertEqual(defaults.forceSixteenNine.modifiers, modifiers)
         XCTAssertEqual(defaults.center.modifiers, modifiers)
+        XCTAssertEqual(defaults.snapLeftHalf.modifiers, modifiers)
+        XCTAssertEqual(defaults.snapRightHalf.modifiers, modifiers)
         XCTAssertEqual(defaults.moveToNextDisplay.displayString, "⌃⌥M")
         XCTAssertEqual(defaults.forceSixteenNine.displayString, "⌃⌥F")
         XCTAssertEqual(defaults.center.displayString, "⌃⌥C")
+        XCTAssertEqual(defaults.snapLeftHalf.displayString, "⌃⌥←")
+        XCTAssertEqual(defaults.snapRightHalf.displayString, "⌃⌥→")
     }
 
     func testShortcutRoundTripSerialization() throws {
@@ -312,7 +318,38 @@ final class WindowControlShortcutTests: XCTestCase {
             keyCode: UInt32(kVK_Space),
             modifiers: UInt32(controlKey | optionKey)
         )
-        XCTAssertEqual(custom.compactLabel, "⌃⌥M  ⌃⌥F  ⌃⌥Space")
+        XCTAssertEqual(custom.compactLabel, "⌃⌥M  ⌃⌥F  ⌃⌥Space  ⌃⌥←  ⌃⌥→")
+    }
+
+    func testLegacyStoredShortcutsGainHalfSnapDefaults() throws {
+        struct LegacyShortcutSet: Encodable {
+            var moveToNextDisplay: KeyboardShortcut
+            var forceSixteenNine: KeyboardShortcut
+            var center: KeyboardShortcut
+        }
+        let legacy = LegacyShortcutSet(
+            moveToNextDisplay: WindowControlShortcutSet.defaults.moveToNextDisplay,
+            forceSixteenNine: WindowControlShortcutSet.defaults.forceSixteenNine,
+            center: KeyboardShortcut(
+                keyCode: UInt32(kVK_ANSI_J),
+                modifiers: UInt32(cmdKey | optionKey)
+            )
+        )
+        defaults.set(try JSONEncoder().encode(legacy), forKey: WindowControlShortcutStore.defaultsKey)
+        let loaded = store.load()
+        XCTAssertEqual(loaded.center, legacy.center)
+        XCTAssertEqual(loaded.snapLeftHalf, WindowControlShortcutSet.defaults.snapLeftHalf)
+        XCTAssertEqual(loaded.snapRightHalf, WindowControlShortcutSet.defaults.snapRightHalf)
+        XCTAssertEqual(loaded.moveToNextDisplay, WindowControlShortcutSet.defaults.moveToNextDisplay)
+    }
+
+    func testRejectsDuplicateHalfSnapShortcut() {
+        let message = WindowControlShortcutConflict.message(
+            for: WindowControlShortcutSet.defaults.snapLeftHalf,
+            assigning: .snapRightHalf,
+            in: .defaults
+        )
+        XCTAssertEqual(message, "Already used by Snap to Left Half.")
     }
 }
 

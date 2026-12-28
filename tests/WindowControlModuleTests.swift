@@ -318,6 +318,59 @@ final class WindowControlGeometryCenterTests: XCTestCase {
     }
 }
 
+final class WindowControlGeometryHalfTests: XCTestCase {
+    func testLeftAndRightHalvesTilePrimaryVisibleFrame() {
+        let visible = WindowControlFixtures.primary.visibleFrame
+        let left = WindowControlGeometry.leftHalfFrame(visibleFrame: visible)
+        let right = WindowControlGeometry.rightHalfFrame(visibleFrame: visible)
+        XCTAssertEqual(left.minX, visible.minX)
+        XCTAssertEqual(left.minY, visible.minY)
+        XCTAssertEqual(left.height, visible.height)
+        XCTAssertEqual(left.width, 720)
+        XCTAssertEqual(right.minX, visible.minX + 720)
+        XCTAssertEqual(right.maxX, visible.maxX)
+        XCTAssertEqual(right.minY, visible.minY)
+        XCTAssertEqual(right.height, visible.height)
+        XCTAssertEqual(left.maxX, right.minX)
+        XCTAssertEqual(left.width + right.width, visible.width)
+    }
+
+    func testOddWidthGivesLeftoverPixelToRightHalf() {
+        let visible = CGRect(x: 10, y: 20, width: 101, height: 50)
+        let left = WindowControlGeometry.leftHalfFrame(visibleFrame: visible)
+        let right = WindowControlGeometry.rightHalfFrame(visibleFrame: visible)
+        XCTAssertEqual(left.width, 50)
+        XCTAssertEqual(right.width, 51)
+        XCTAssertEqual(left.maxX, right.minX)
+        XCTAssertEqual(right.maxX, visible.maxX)
+        XCTAssertGreaterThanOrEqual(left.minX, visible.minX)
+        XCTAssertLessThanOrEqual(right.maxX, visible.maxX)
+    }
+
+    func testHalvesStayInsideSecondaryVisibleFrame() {
+        let visible = WindowControlFixtures.right.visibleFrame
+        let left = WindowControlGeometry.leftHalfFrame(visibleFrame: visible)
+        let right = WindowControlGeometry.rightHalfFrame(visibleFrame: visible)
+        XCTAssertEqual(left.minX, visible.minX)
+        XCTAssertEqual(right.maxX, visible.maxX)
+        XCTAssertEqual(left.maxY, visible.maxY)
+        XCTAssertEqual(right.maxY, visible.maxY)
+        XCTAssertEqual(left.width + right.width, visible.width)
+        XCTAssertGreaterThanOrEqual(left.minY, visible.minY)
+        XCTAssertGreaterThanOrEqual(right.minY, visible.minY)
+    }
+
+    func testHalvesOnLeftDisplayKeepNegativeOrigin() {
+        let visible = WindowControlFixtures.left.visibleFrame
+        let left = WindowControlGeometry.leftHalfFrame(visibleFrame: visible)
+        let right = WindowControlGeometry.rightHalfFrame(visibleFrame: visible)
+        XCTAssertEqual(left.minX, visible.minX)
+        XCTAssertEqual(right.maxX, visible.maxX)
+        XCTAssertEqual(left.width, 640)
+        XCTAssertEqual(right.width, 640)
+    }
+}
+
 private final class MockWindowControlSystem: WindowControlSystemBridging {
     var trusted = false
     private(set) var trustCheckCount = 0
@@ -491,6 +544,63 @@ final class WindowControlModuleTests: XCTestCase {
         module.stop()
     }
 
+    func testSnapHalfHotkeysFillVisibleFrameHalves() {
+        let system = MockWindowControlSystem()
+        system.trusted = true
+        let appKit = CGRect(x: 100, y: 80, width: 400, height: 300)
+        system.focusedAXFrame = WindowControlGeometry.axFrame(fromAppKit: appKit, primaryMaxY: 900)
+        let hotkey = MockWindowControlHotkey()
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        module.start()
+
+        hotkey.press(.snapLeftHalf)
+        let left = WindowControlGeometry.appKitFrame(
+            fromAX: system.appliedAXFrames[0],
+            primaryMaxY: 900
+        )
+        let visible = WindowControlFixtures.primary.visibleFrame
+        XCTAssertEqual(left.minX, visible.minX, accuracy: 0.001)
+        XCTAssertEqual(left.minY, visible.minY, accuracy: 0.001)
+        XCTAssertEqual(left.width, visible.width / 2, accuracy: 0.001)
+        XCTAssertEqual(left.height, visible.height, accuracy: 0.001)
+
+        hotkey.press(.snapRightHalf)
+        let right = WindowControlGeometry.appKitFrame(
+            fromAX: system.appliedAXFrames[1],
+            primaryMaxY: 900
+        )
+        XCTAssertEqual(right.maxX, visible.maxX, accuracy: 0.001)
+        XCTAssertEqual(right.minY, visible.minY, accuracy: 0.001)
+        XCTAssertEqual(right.width, visible.width / 2, accuracy: 0.001)
+        XCTAssertEqual(right.height, visible.height, accuracy: 0.001)
+        module.stop()
+    }
+
+    func testSnapHalfUsesDisplayThatOwnsTheWindow() {
+        let system = MockWindowControlSystem()
+        system.trusted = true
+        let appKit = CGRect(x: 1600, y: 80, width: 400, height: 300)
+        system.focusedAXFrame = WindowControlGeometry.axFrame(fromAppKit: appKit, primaryMaxY: 900)
+        let hotkey = MockWindowControlHotkey()
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
+        module.start()
+
+        hotkey.press(.snapLeftHalf)
+        let left = WindowControlGeometry.appKitFrame(
+            fromAX: system.appliedAXFrames[0],
+            primaryMaxY: 900
+        )
+        let visible = WindowControlFixtures.right.visibleFrame
+        XCTAssertEqual(left.minX, visible.minX, accuracy: 0.001)
+        XCTAssertEqual(left.width, visible.width / 2, accuracy: 0.001)
+        XCTAssertEqual(left.height, visible.height, accuracy: 0.001)
+        module.stop()
+    }
+
     func testSingleDisplayMoveIsNoOp() {
         let system = MockWindowControlSystem()
         system.trusted = true
@@ -628,6 +738,10 @@ final class WindowControlModuleTests: XCTestCase {
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 1), .moveToNextDisplay)
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 2), .forceSixteenNine)
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 3), .center)
+        XCTAssertEqual(WindowControlCarbonHotkey.action(for: 4), .snapLeftHalf)
+        XCTAssertEqual(WindowControlCarbonHotkey.action(for: 5), .snapRightHalf)
+        XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapLeftHalf), 4)
+        XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapRightHalf), 5)
         XCTAssertNil(WindowControlCarbonHotkey.action(for: 99))
     }
 }

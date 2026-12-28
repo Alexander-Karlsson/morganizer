@@ -73,7 +73,7 @@ struct WindowControlSettingsView: View {
         VStack(alignment: .leading, spacing: MorganizerTheme.Spacing.sm) {
             Text("Windows")
                 .font(.headline)
-            Text("Global shortcuts act on the focused window of the frontmost app. Click a shortcut to record a new combination. Moving, 16:9 resizing, and centering need Accessibility access.")
+            Text("Global shortcuts act on the focused window of the frontmost app. Click a shortcut to record a new combination. Moving, 16:9 resizing, centering, and snapping to a screen half need Accessibility access.")
                 .font(.subheadline)
                 .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
