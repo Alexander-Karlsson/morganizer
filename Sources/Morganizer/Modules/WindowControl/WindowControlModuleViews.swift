@@ -84,6 +84,22 @@ struct WindowControlSettingsView: View {
                 module.resetShortcutsToDefaults()
                 messages = [:]
             }
+            Toggle("Symmetric resize", isOn: symmetricResizeBinding)
+            Picker("Symmetric resize modifier", selection: symmetricResizeModifierBinding) {
+                ForEach(WindowControlSymmetricResizeModifier.allCases) { modifier in
+                    Text(modifier.settingsTitle).tag(modifier)
+                }
+            }
+            .disabled(!module.symmetricResize.isEnabled)
+            Text("Hold the chosen modifier while dragging a window edge or corner to resize around the window center. The opposite edge moves by the same amount. The window stays inside the visible screen and its minimum and maximum size.")
+                .font(.subheadline)
+                .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if module.resizeTapFailed {
+                Text("Symmetric resize could not start. Grant Accessibility, then turn the setting off and on.")
+                    .font(.subheadline)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
+            }
             AccessibilitySettingsStatusView()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -118,5 +134,19 @@ struct WindowControlSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var symmetricResizeBinding: Binding<Bool> {
+        Binding(
+            get: { module.symmetricResize.isEnabled },
+            set: { module.setSymmetricResizeEnabled($0) }
+        )
+    }
+
+    private var symmetricResizeModifierBinding: Binding<WindowControlSymmetricResizeModifier> {
+        Binding(
+            get: { module.symmetricResize.modifier },
+            set: { module.setSymmetricResizeModifier($0) }
+        )
     }
 }

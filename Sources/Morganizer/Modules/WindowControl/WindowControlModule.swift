@@ -13,10 +13,15 @@ public final class WindowControlModule: MorganizerModule {
     @Published private(set) var isAccessibilityTrusted = false
     @Published private(set) var shortcuts = WindowControlShortcutSet.defaults
     @Published private(set) var registrationFailures: Set<WindowControlAction> = []
+    @Published private(set) var symmetricResize = WindowControlSymmetricResizeSettings.defaults
+    @Published private(set) var resizeTapFailed = false
 
     private let system: WindowControlSystemBridging
     private let hotkey: WindowControlHotkeyRegistering
     private let store: WindowControlShortcutStore
+    private let resizeStore: WindowControlSymmetricResizeStore
+    private let resizeTap: WindowControlResizeTapping
+    private let resizeController: WindowControlResizeController
     private var isRunning = false
     private var isRecordingShortcut = false
     private var trustPollTimer: RepeatingTimer?
@@ -26,6 +31,8 @@ public final class WindowControlModule: MorganizerModule {
     public init(
         system: WindowControlSystemBridging = SystemWindowControlBridge(),
         hotkey: WindowControlHotkeyRegistering = WindowControlCarbonHotkey(),
+        resizeBridge: WindowControlResizeBridging = SystemWindowControlResizeBridge(),
+        resizeTap: WindowControlResizeTapping = WindowControlResizeEventTap(),
         defaults: UserDefaults = .standard,
         trustPollInterval: TimeInterval = 2.0
     ) {
@@ -33,9 +40,20 @@ public final class WindowControlModule: MorganizerModule {
         self.hotkey = hotkey
         store = WindowControlShortcutStore(defaults: defaults)
         shortcuts = store.load()
+        resizeStore = WindowControlSymmetricResizeStore(defaults: defaults)
+        let loadedResize = resizeStore.load()
+        symmetricResize = loadedResize
+        self.resizeTap = resizeTap
+        resizeController = WindowControlResizeController(
+            bridge: resizeBridge,
+            settings: loadedResize
+        )
         self.trustPollInterval = trustPollInterval
         hotkey.onAction = { [weak self] action in
             self?.perform(action)
+        }
+        resizeTap.onEvent = { [weak self] event in
+            self?.resizeController.handle(event) ?? false
         }
     }
 
@@ -46,6 +64,7 @@ public final class WindowControlModule: MorganizerModule {
         refreshAccessibilityStatus()
         registerHotkeysIfNeeded()
         syncTrustPoll()
+        syncResizeTap()
     }
 
     public func stop() {
@@ -53,6 +72,9 @@ public final class WindowControlModule: MorganizerModule {
         isRecordingShortcut = false
         hotkey.unregister()
         registrationFailures = []
+        resizeController.cancel()
+        resizeTap.stop()
+        resizeTapFailed = false
         stopObservingActivation()
         stopTrustPoll()
     }
@@ -79,6 +101,7 @@ public final class WindowControlModule: MorganizerModule {
             isAccessibilityTrusted = trusted
         }
         syncTrustPoll()
+        syncResizeTap()
     }
 
     func openAccessibilitySettings() {
@@ -145,6 +168,28 @@ public final class WindowControlModule: MorganizerModule {
         if isRunning && !isRecordingShortcut {
             registrationFailures = hotkey.register(next)
         }
+    }
+
+    func setSymmetricResizeEnabled(_ enabled: Bool) {
+        var next = symmetricResize
+        next.isEnabled = enabled
+        applySymmetricResize(next)
+    }
+
+    func setSymmetricResizeModifier(_ modifier: WindowControlSymmetricResizeModifier) {
+        var next = symmetricResize
+        next.modifier = modifier
+        applySymmetricResize(next)
+    }
+
+    private func applySymmetricResize(_ next: WindowControlSymmetricResizeSettings) {
+        symmetricResize = next
+        resizeController.settings = next
+        resizeStore.save(next)
+        if !next.isEnabled {
+            resizeController.cancel()
+        }
+        syncResizeTap()
     }
 
     func perform(_ action: WindowControlAction) {
@@ -227,6 +272,30 @@ public final class WindowControlModule: MorganizerModule {
     private func registerHotkeysIfNeeded() {
         guard isRunning, !isRecordingShortcut else { return }
         registrationFailures = hotkey.register(shortcuts)
+    }
+
+    private func syncResizeTap() {
+        guard isRunning, symmetricResize.isEnabled, system.isAccessibilityTrusted else {
+            resizeController.cancel()
+            if resizeTap.isTapping {
+                resizeTap.stop()
+                resizeTap.onEvent = { [weak self] event in
+                    self?.resizeController.handle(event) ?? false
+                }
+            }
+            if !system.isAccessibilityTrusted {
+                resizeTapFailed = false
+            }
+            return
+        }
+        resizeTap.onEvent = { [weak self] event in
+            self?.resizeController.handle(event) ?? false
+        }
+        if resizeTap.isTapping {
+            resizeTapFailed = false
+            return
+        }
+        resizeTapFailed = !resizeTap.start()
     }
 
     private func observeActivation() {

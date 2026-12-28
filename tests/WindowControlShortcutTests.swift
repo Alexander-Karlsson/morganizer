@@ -212,6 +212,7 @@ final class WindowControlShortcutTests: XCTestCase {
         let module = WindowControlModule(
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
+            resizeTap: ShortcutTestResizeTap(),
             defaults: defaults
         )
         XCTAssertEqual(module.shortcuts, custom)
@@ -241,6 +242,7 @@ final class WindowControlShortcutTests: XCTestCase {
         let module = WindowControlModule(
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
+            resizeTap: ShortcutTestResizeTap(),
             defaults: defaults
         )
         module.start()
@@ -265,6 +267,7 @@ final class WindowControlShortcutTests: XCTestCase {
         let module = WindowControlModule(
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
+            resizeTap: ShortcutTestResizeTap(),
             defaults: defaults
         )
         module.start()
@@ -289,6 +292,7 @@ final class WindowControlShortcutTests: XCTestCase {
         let module = WindowControlModule(
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
+            resizeTap: ShortcutTestResizeTap(),
             defaults: defaults
         )
         let replacement = KeyboardShortcut(
@@ -414,4 +418,17 @@ private final class InactiveWindowControlSystem: WindowControlSystemBridging {
     }
     func focusedWindowFrameAX() -> CGRect? { nil }
     func setFocusedWindowFrameAX(_ frame: CGRect) -> Bool { false }
+}
+
+private final class ShortcutTestResizeTap: WindowControlResizeTapping {
+    var onEvent: ((WindowControlResizePointerEvent) -> Bool)?
+    private(set) var isTapping = false
+    func start() -> Bool {
+        isTapping = true
+        return true
+    }
+    func stop() {
+        isTapping = false
+        onEvent = nil
+    }
 }
