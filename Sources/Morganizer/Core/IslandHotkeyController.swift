@@ -1,16 +1,20 @@
 final class IslandHotkeyController {
     private let settings: SettingsStore
     private let hotkey: GlobalHotkeyRegistering
+    private let extraConflictTitle: (KeyboardShortcut) -> String?
+    private let registrationFailureMessage = "Could not register this shortcut. It may already be in use."
     private var isRecording = false
     private var isRegistered = false
 
     init(
         settings: SettingsStore,
         hotkey: GlobalHotkeyRegistering = GlobalHotkey(),
+        extraConflictTitle: @escaping (KeyboardShortcut) -> String? = { _ in nil },
         onPressed: (() -> Void)? = nil
     ) {
         self.settings = settings
         self.hotkey = hotkey
+        self.extraConflictTitle = extraConflictTitle
         hotkey.onPressed = onPressed
     }
 
@@ -41,14 +45,15 @@ final class IslandHotkeyController {
         guard shortcut.hasRequiredModifier, shortcut.isValid else {
             return "Use Control, Option, or Command."
         }
-        if let title = MorganizerReservedShortcut.title(for: shortcut, islandToggleShortcut: nil) {
+        if let title = MorganizerReservedShortcut.title(for: shortcut, islandToggleShortcut: nil)
+            ?? extraConflictTitle(shortcut) {
             return "Already used by \(title)."
         }
 
         let previous = settings.islandToggleShortcut
         if shortcut == previous {
-            start()
-            return nil
+            guard !isRecording else { return nil }
+            return register(shortcut) ? nil : registrationFailureMessage
         }
 
         let succeeded = register(shortcut)
@@ -59,7 +64,7 @@ final class IslandHotkeyController {
             unregister()
         }
         guard succeeded else {
-            return "Could not register this shortcut. It may already be in use."
+            return registrationFailureMessage
         }
 
         settings.islandToggleShortcut = shortcut

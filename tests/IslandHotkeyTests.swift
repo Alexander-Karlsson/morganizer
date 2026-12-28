@@ -128,6 +128,20 @@ final class IslandHotkeyTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: storageKey))
     }
 
+    func testReapplyingCurrentShortcutReportsRegistrationFailure() {
+        controller.start()
+        hotkey.failNextRegistration = true
+
+        XCTAssertEqual(
+            controller.apply(original),
+            "Could not register this shortcut. It may already be in use."
+        )
+        XCTAssertEqual(hotkey.attempts, [original, original])
+        XCTAssertNil(hotkey.registered)
+        XCTAssertEqual(settings.islandToggleShortcut, original)
+        XCTAssertNil(defaults.object(forKey: storageKey))
+    }
+
     func testResetRollsBackOnFailureAndPersistsDefaultOnSuccess() {
         XCTAssertNil(controller.apply(custom))
         hotkey.failNextRegistration = true

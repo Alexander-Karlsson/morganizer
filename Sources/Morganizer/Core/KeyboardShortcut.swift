@@ -145,6 +145,10 @@ public struct KeyboardShortcut: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+protocol ShortcutConflictProviding {
+    func shortcutConflictTitle(for shortcut: KeyboardShortcut) -> String?
+}
+
 /// Morganizer shortcuts that custom bindings must not reuse.
 public enum MorganizerReservedShortcut {
     public static let toggleIsland = KeyboardShortcut(

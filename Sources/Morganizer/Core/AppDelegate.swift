@@ -6,7 +6,10 @@ import SwiftUI
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = SettingsStore.shared
     private let registry = ModuleRegistry.shared
-    private lazy var islandHotkey = IslandHotkeyController(settings: settings) { [weak self] in
+    private lazy var islandHotkey = IslandHotkeyController(
+        settings: settings,
+        extraConflictTitle: registry.shortcutConflictTitle(for:)
+    ) { [weak self] in
         self?.islandController?.toggleExpanded()
     }
     private let appUpdater = AppUpdater.shared
