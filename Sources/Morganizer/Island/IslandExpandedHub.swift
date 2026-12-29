@@ -7,8 +7,6 @@ struct IslandExpandedHub: View {
     let chrome: IslandChromeStyle
     @Binding var selectedModuleID: String?
     let onOpenSettings: () -> Void
-    @Namespace private var tabHighlight
-    @State private var hoveredTabID: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -36,48 +34,15 @@ struct IslandExpandedHub: View {
         .frame(height: 36)
         .overlay {
             if let activeModule {
-                HStack(spacing: 2) {
-                    ForEach(registry.islandModules(), id: \.id) { module in
-                        moduleTab(module, selected: activeModule.id == module.id)
-                    }
-                }
-                .padding(3)
-                .morganizerGlass(in: Capsule())
+                IslandTabBar(
+                    viewModel: viewModel,
+                    registry: registry,
+                    selectedModuleID: $selectedModuleID,
+                    activeModuleID: activeModule.id
+                )
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.28), value: selectedModuleID)
-    }
-
-    private func moduleTab(_ module: any MorganizerModule, selected: Bool) -> some View {
-        let hovering = hoveredTabID == module.id
-        return Button {
-            selectedModuleID = module.id
-        } label: {
-            Image(systemName: module.systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(selected || hovering ? .white : MorganizerTheme.ColorToken.secondaryText)
-                .frame(width: 38, height: 30)
-                .contentShape(Rectangle())
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(MorganizerTheme.ColorToken.tabSelected)
-                            .overlay(Capsule().strokeBorder(MorganizerTheme.specularBorder, lineWidth: 0.75))
-                            .matchedGeometryEffect(id: "selection", in: tabHighlight)
-                    } else {
-                        Capsule().fill(MorganizerTheme.ColorToken.hoverFill)
-                            .opacity(hovering ? 1 : 0)
-                            .animation(.easeOut(duration: 0.12), value: hovering)
-                    }
-                }
-        }
-        .buttonStyle(.plain)
-        .help(module.title)
-        .accessibilityLabel(module.title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .onHover { hovering in
-            hoveredTabID = hovering ? module.id : (hoveredTabID == module.id ? nil : hoveredTabID)
-        }
     }
 
     private var moduleContent: some View {
