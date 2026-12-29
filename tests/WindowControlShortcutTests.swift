@@ -24,25 +24,35 @@ final class WindowControlShortcutTests: XCTestCase {
 
     func testDefaultShortcutsMatchOriginalBindings() {
         let defaults = WindowControlShortcutSet.defaults
-        XCTAssertEqual(defaults.moveToNextDisplay.keyCode, UInt32(kVK_ANSI_M))
-        XCTAssertEqual(defaults.forceSixteenNine.keyCode, UInt32(kVK_ANSI_F))
-        XCTAssertEqual(defaults.center.keyCode, UInt32(kVK_ANSI_C))
-        XCTAssertEqual(defaults.snapLeftHalf.keyCode, UInt32(kVK_LeftArrow))
-        XCTAssertEqual(defaults.snapRightHalf.keyCode, UInt32(kVK_RightArrow))
-        XCTAssertEqual(defaults.fillVisibleFrame.keyCode, UInt32(kVK_UpArrow))
+        XCTAssertEqual(defaults.moveToNextDisplay?.keyCode, UInt32(kVK_ANSI_M))
+        XCTAssertEqual(defaults.forceSixteenNine?.keyCode, UInt32(kVK_ANSI_F))
+        XCTAssertEqual(defaults.center?.keyCode, UInt32(kVK_ANSI_C))
+        XCTAssertEqual(defaults.snapLeftHalf?.keyCode, UInt32(kVK_LeftArrow))
+        XCTAssertEqual(defaults.snapRightHalf?.keyCode, UInt32(kVK_RightArrow))
+        XCTAssertEqual(defaults.enterFullScreen?.keyCode, UInt32(kVK_UpArrow))
+        XCTAssertEqual(defaults.restorePreviousFrame?.keyCode, UInt32(kVK_DownArrow))
+        XCTAssertNil(defaults.snapTopLeftQuarter)
+        XCTAssertNil(defaults.snapTopRightQuarter)
+        XCTAssertNil(defaults.snapBottomLeftQuarter)
+        XCTAssertNil(defaults.snapBottomRightQuarter)
         let modifiers = UInt32(controlKey | optionKey)
-        XCTAssertEqual(defaults.moveToNextDisplay.modifiers, modifiers)
-        XCTAssertEqual(defaults.forceSixteenNine.modifiers, modifiers)
-        XCTAssertEqual(defaults.center.modifiers, modifiers)
-        XCTAssertEqual(defaults.snapLeftHalf.modifiers, modifiers)
-        XCTAssertEqual(defaults.snapRightHalf.modifiers, modifiers)
-        XCTAssertEqual(defaults.fillVisibleFrame.modifiers, modifiers)
-        XCTAssertEqual(defaults.moveToNextDisplay.displayString, "⌃⌥M")
-        XCTAssertEqual(defaults.forceSixteenNine.displayString, "⌃⌥F")
-        XCTAssertEqual(defaults.center.displayString, "⌃⌥C")
-        XCTAssertEqual(defaults.snapLeftHalf.displayString, "⌃⌥←")
-        XCTAssertEqual(defaults.snapRightHalf.displayString, "⌃⌥→")
-        XCTAssertEqual(defaults.fillVisibleFrame.displayString, "⌃⌥↑")
+        XCTAssertEqual(defaults.moveToNextDisplay?.modifiers, modifiers)
+        XCTAssertEqual(defaults.forceSixteenNine?.modifiers, modifiers)
+        XCTAssertEqual(defaults.center?.modifiers, modifiers)
+        XCTAssertEqual(defaults.snapLeftHalf?.modifiers, modifiers)
+        XCTAssertEqual(defaults.snapRightHalf?.modifiers, modifiers)
+        XCTAssertEqual(defaults.enterFullScreen?.modifiers, modifiers)
+        XCTAssertEqual(defaults.restorePreviousFrame?.modifiers, modifiers)
+        XCTAssertEqual(defaults.moveToNextDisplay?.displayString, "⌃⌥M")
+        XCTAssertEqual(defaults.forceSixteenNine?.displayString, "⌃⌥F")
+        XCTAssertEqual(defaults.center?.displayString, "⌃⌥C")
+        XCTAssertEqual(defaults.snapLeftHalf?.displayString, "⌃⌥←")
+        XCTAssertEqual(defaults.snapRightHalf?.displayString, "⌃⌥→")
+        XCTAssertEqual(defaults.enterFullScreen?.displayString, "⌃⌥↑")
+        XCTAssertEqual(defaults.restorePreviousFrame?.displayString, "⌃⌥↓")
+        XCTAssertTrue(defaults.snapLeftHalfEnabled)
+        XCTAssertTrue(defaults.restorePreviousFrameEnabled)
+        XCTAssertTrue(defaults.snapTopRightQuarterEnabled)
     }
 
     func testShortcutRoundTripSerialization() throws {
@@ -87,7 +97,7 @@ final class WindowControlShortcutTests: XCTestCase {
         )
         let reloaded = WindowControlShortcutStore(defaults: defaults).load()
         XCTAssertEqual(reloaded, custom)
-        XCTAssertEqual(reloaded.moveToNextDisplay.displayString, "⌃⌘N")
+        XCTAssertEqual(reloaded.moveToNextDisplay?.displayString, "⌃⌘N")
     }
 
     func testInvalidStoredJSONFallsBackToDefaults() {
@@ -130,7 +140,7 @@ final class WindowControlShortcutTests: XCTestCase {
 
     func testRejectsDuplicateWindowControlShortcut() {
         let message = WindowControlShortcutConflict.message(
-            for: WindowControlShortcutSet.defaults.forceSixteenNine,
+            for: WindowControlShortcutSet.defaults.forceSixteenNine!,
             assigning: .moveToNextDisplay,
             in: .defaults
         )
@@ -213,6 +223,9 @@ final class WindowControlShortcutTests: XCTestCase {
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
             resizeTap: ShortcutTestResizeTap(),
+            arrowTap: ShortcutTestArrowTap(),
+            dragTap: ShortcutTestDragTap(),
+            preview: ShortcutTestPreview(),
             defaults: defaults
         )
         XCTAssertEqual(module.shortcuts, custom)
@@ -243,6 +256,9 @@ final class WindowControlShortcutTests: XCTestCase {
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
             resizeTap: ShortcutTestResizeTap(),
+            arrowTap: ShortcutTestArrowTap(),
+            dragTap: ShortcutTestDragTap(),
+            preview: ShortcutTestPreview(),
             defaults: defaults
         )
         module.start()
@@ -253,7 +269,7 @@ final class WindowControlShortcutTests: XCTestCase {
             "Already used by Window Undo."
         )
         XCTAssertEqual(
-            module.applyShortcut(module.shortcuts.forceSixteenNine, for: .moveToNextDisplay),
+            module.applyShortcut(module.shortcuts.forceSixteenNine!, for: .moveToNextDisplay),
             "Already used by Resize to 16:9."
         )
         XCTAssertEqual(module.shortcuts, .defaults)
@@ -268,6 +284,9 @@ final class WindowControlShortcutTests: XCTestCase {
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
             resizeTap: ShortcutTestResizeTap(),
+            arrowTap: ShortcutTestArrowTap(),
+            dragTap: ShortcutTestDragTap(),
+            preview: ShortcutTestPreview(),
             defaults: defaults
         )
         module.start()
@@ -293,6 +312,9 @@ final class WindowControlShortcutTests: XCTestCase {
             system: InactiveWindowControlSystem(),
             hotkey: hotkey,
             resizeTap: ShortcutTestResizeTap(),
+            arrowTap: ShortcutTestArrowTap(),
+            dragTap: ShortcutTestDragTap(),
+            preview: ShortcutTestPreview(),
             defaults: defaults
         )
         let replacement = KeyboardShortcut(
@@ -325,7 +347,7 @@ final class WindowControlShortcutTests: XCTestCase {
             keyCode: UInt32(kVK_Space),
             modifiers: UInt32(controlKey | optionKey)
         )
-        XCTAssertEqual(custom.compactLabel, "⌃⌥M  ⌃⌥F  ⌃⌥Space  ⌃⌥←  ⌃⌥→  ⌃⌥↑")
+        XCTAssertEqual(custom.compactLabel, "⌃⌥M  ⌃⌥F  ⌃⌥Space  ⌃⌥←  ⌃⌥→  ⌃⌥↑  ⌃⌥↓")
     }
 
     func testLegacyStoredShortcutsGainHalfSnapDefaults() throws {
@@ -335,8 +357,8 @@ final class WindowControlShortcutTests: XCTestCase {
             var center: KeyboardShortcut
         }
         let legacy = LegacyShortcutSet(
-            moveToNextDisplay: WindowControlShortcutSet.defaults.moveToNextDisplay,
-            forceSixteenNine: WindowControlShortcutSet.defaults.forceSixteenNine,
+            moveToNextDisplay: WindowControlShortcutSet.defaults.moveToNextDisplay!,
+            forceSixteenNine: WindowControlShortcutSet.defaults.forceSixteenNine!,
             center: KeyboardShortcut(
                 keyCode: UInt32(kVK_ANSI_J),
                 modifiers: UInt32(cmdKey | optionKey)
@@ -347,7 +369,8 @@ final class WindowControlShortcutTests: XCTestCase {
         XCTAssertEqual(loaded.center, legacy.center)
         XCTAssertEqual(loaded.snapLeftHalf, WindowControlShortcutSet.defaults.snapLeftHalf)
         XCTAssertEqual(loaded.snapRightHalf, WindowControlShortcutSet.defaults.snapRightHalf)
-        XCTAssertEqual(loaded.fillVisibleFrame, WindowControlShortcutSet.defaults.fillVisibleFrame)
+        XCTAssertEqual(loaded.enterFullScreen, WindowControlShortcutSet.defaults.enterFullScreen)
+        XCTAssertEqual(loaded.restorePreviousFrame, WindowControlShortcutSet.defaults.restorePreviousFrame)
         XCTAssertEqual(loaded.moveToNextDisplay, WindowControlShortcutSet.defaults.moveToNextDisplay)
     }
 
@@ -360,25 +383,27 @@ final class WindowControlShortcutTests: XCTestCase {
             var snapRightHalf: KeyboardShortcut
         }
         let stored = HalfSnapShortcutSet(
-            moveToNextDisplay: WindowControlShortcutSet.defaults.moveToNextDisplay,
-            forceSixteenNine: WindowControlShortcutSet.defaults.forceSixteenNine,
-            center: WindowControlShortcutSet.defaults.center,
+            moveToNextDisplay: WindowControlShortcutSet.defaults.moveToNextDisplay!,
+            forceSixteenNine: WindowControlShortcutSet.defaults.forceSixteenNine!,
+            center: WindowControlShortcutSet.defaults.center!,
             snapLeftHalf: KeyboardShortcut(
                 keyCode: UInt32(kVK_ANSI_J),
                 modifiers: UInt32(controlKey | optionKey)
             ),
-            snapRightHalf: WindowControlShortcutSet.defaults.snapRightHalf
+            snapRightHalf: WindowControlShortcutSet.defaults.snapRightHalf!
         )
         defaults.set(try JSONEncoder().encode(stored), forKey: WindowControlShortcutStore.defaultsKey)
         let loaded = store.load()
         XCTAssertEqual(loaded.snapLeftHalf, stored.snapLeftHalf)
         XCTAssertEqual(loaded.snapRightHalf, stored.snapRightHalf)
-        XCTAssertEqual(loaded.fillVisibleFrame, WindowControlShortcutSet.defaults.fillVisibleFrame)
+        XCTAssertEqual(loaded.enterFullScreen, WindowControlShortcutSet.defaults.enterFullScreen)
+        XCTAssertEqual(loaded.restorePreviousFrame, WindowControlShortcutSet.defaults.restorePreviousFrame)
+        XCTAssertNil(loaded.snapTopLeftQuarter)
     }
 
     func testRejectsDuplicateHalfSnapShortcut() {
         let message = WindowControlShortcutConflict.message(
-            for: WindowControlShortcutSet.defaults.snapLeftHalf,
+            for: WindowControlShortcutSet.defaults.snapLeftHalf!,
             assigning: .snapRightHalf,
             in: .defaults
         )
@@ -418,6 +443,37 @@ private final class InactiveWindowControlSystem: WindowControlSystemBridging {
     }
     func focusedWindowFrameAX() -> CGRect? { nil }
     func setFocusedWindowFrameAX(_ frame: CGRect) -> Bool { false }
+}
+
+private final class ShortcutTestArrowTap: WindowControlArrowTapping {
+    var onEvent: ((WindowControlArrowEvent) -> Bool)?
+    private(set) var isTapping = false
+    func start() -> Bool {
+        isTapping = true
+        return true
+    }
+    func stop() {
+        isTapping = false
+        onEvent = nil
+    }
+}
+
+private final class ShortcutTestDragTap: WindowControlDragSnapTapping {
+    var onEvent: ((WindowControlResizePointerEvent) -> Bool)?
+    private(set) var isTapping = false
+    func start() -> Bool {
+        isTapping = true
+        return true
+    }
+    func stop() {
+        isTapping = false
+        onEvent = nil
+    }
+}
+
+private final class ShortcutTestPreview: WindowControlSnapPreviewing {
+    func show(appKitFrame: CGRect) {}
+    func hide() {}
 }
 
 private final class ShortcutTestResizeTap: WindowControlResizeTapping {

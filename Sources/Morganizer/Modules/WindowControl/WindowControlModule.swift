@@ -15,6 +15,8 @@ public final class WindowControlModule: MorganizerModule {
     @Published private(set) var registrationFailures: Set<WindowControlAction> = []
     @Published private(set) var symmetricResize = WindowControlSymmetricResizeSettings.defaults
     @Published private(set) var resizeTapFailed = false
+    @Published private(set) var arrowTapFailed = false
+    @Published private(set) var dragSnapTapFailed = false
 
     private let system: WindowControlSystemBridging
     private let hotkey: WindowControlHotkeyRegistering
@@ -22,6 +24,12 @@ public final class WindowControlModule: MorganizerModule {
     private let resizeStore: WindowControlSymmetricResizeStore
     private let resizeTap: WindowControlResizeTapping
     private let resizeController: WindowControlResizeController
+    private let arrowTap: WindowControlArrowTapping
+    private let arrowController: WindowControlArrowChordController
+    private let dragTap: WindowControlDragSnapTapping
+    private let dragController: WindowControlDragSnapController
+    private var restoreFrames: [String: CGRect] = [:]
+    private var lastAppliedFrames: [String: CGRect] = [:]
     private var isRunning = false
     private var isRecordingShortcut = false
     private var trustPollTimer: RepeatingTimer?
@@ -33,13 +41,17 @@ public final class WindowControlModule: MorganizerModule {
         hotkey: WindowControlHotkeyRegistering = WindowControlCarbonHotkey(),
         resizeBridge: WindowControlResizeBridging = SystemWindowControlResizeBridge(),
         resizeTap: WindowControlResizeTapping = WindowControlResizeEventTap(),
+        arrowTap: WindowControlArrowTapping = WindowControlArrowEventTap(),
+        dragTap: WindowControlDragSnapTapping = WindowControlDragSnapEventTap(),
+        preview: WindowControlSnapPreviewing = WindowControlSnapPreviewPanel(),
         defaults: UserDefaults = .standard,
         trustPollInterval: TimeInterval = 2.0
     ) {
         self.system = system
         self.hotkey = hotkey
         store = WindowControlShortcutStore(defaults: defaults)
-        shortcuts = store.load()
+        let loadedShortcuts = store.load()
+        shortcuts = loadedShortcuts
         resizeStore = WindowControlSymmetricResizeStore(defaults: defaults)
         let loadedResize = resizeStore.load()
         symmetricResize = loadedResize
@@ -48,12 +60,35 @@ public final class WindowControlModule: MorganizerModule {
             bridge: resizeBridge,
             settings: loadedResize
         )
+        self.arrowTap = arrowTap
+        arrowController = WindowControlArrowChordController(shortcuts: loadedShortcuts)
+        self.dragTap = dragTap
+        dragController = WindowControlDragSnapController(
+            system: system,
+            preview: preview,
+            shortcuts: loadedShortcuts
+        )
         self.trustPollInterval = trustPollInterval
         hotkey.onAction = { [weak self] action in
             self?.perform(action)
         }
         resizeTap.onEvent = { [weak self] event in
             self?.resizeController.handle(event) ?? false
+        }
+        arrowController.onAction = { [weak self] action in
+            self?.perform(action)
+        }
+        arrowTap.onEvent = { [weak self] event in
+            self?.arrowController.handle(event) ?? false
+        }
+        dragController.restoreFrameProvider = { [weak self] token in
+            self?.restoreFrames[token]
+        }
+        dragController.onSnap = { [weak self] action in
+            self?.perform(action)
+        }
+        dragTap.onEvent = { [weak self] event in
+            self?.dragController.handle(event) ?? false
         }
     }
 
@@ -65,6 +100,8 @@ public final class WindowControlModule: MorganizerModule {
         registerHotkeysIfNeeded()
         syncTrustPoll()
         syncResizeTap()
+        syncArrowTap()
+        syncDragTap()
     }
 
     public func stop() {
@@ -75,6 +112,12 @@ public final class WindowControlModule: MorganizerModule {
         resizeController.cancel()
         resizeTap.stop()
         resizeTapFailed = false
+        arrowController.reset()
+        arrowTap.stop()
+        arrowTapFailed = false
+        dragController.cancel()
+        dragTap.stop()
+        dragSnapTapFailed = false
         stopObservingActivation()
         stopTrustPoll()
     }
@@ -102,6 +145,8 @@ public final class WindowControlModule: MorganizerModule {
         }
         syncTrustPoll()
         syncResizeTap()
+        syncArrowTap()
+        syncDragTap()
     }
 
     func openAccessibilitySettings() {
@@ -109,8 +154,12 @@ public final class WindowControlModule: MorganizerModule {
         refreshAccessibilityStatus()
     }
 
-    func shortcut(for action: WindowControlAction) -> KeyboardShortcut {
+    func shortcut(for action: WindowControlAction) -> KeyboardShortcut? {
         shortcuts[action]
+    }
+
+    func isActionEnabled(_ action: WindowControlAction) -> Bool {
+        shortcuts.isEnabled(action)
     }
 
     func registrationFailureMessage(for action: WindowControlAction) -> String? {
@@ -122,6 +171,7 @@ public final class WindowControlModule: MorganizerModule {
         isRecordingShortcut = true
         if isRunning {
             hotkey.unregister()
+            arrowTap.stop()
         }
     }
 
@@ -129,6 +179,7 @@ public final class WindowControlModule: MorganizerModule {
         guard isRecordingShortcut else { return }
         isRecordingShortcut = false
         registerHotkeysIfNeeded()
+        syncArrowTap()
     }
 
     @discardableResult
@@ -156,18 +207,38 @@ public final class WindowControlModule: MorganizerModule {
             registrationFailures = failures
         }
 
-        shortcuts = next
-        store.save(next)
+        persist(next)
         return nil
     }
 
-    func resetShortcutsToDefaults() {
-        let next = WindowControlShortcutSet.defaults
-        shortcuts = next
-        store.reset()
+    func clearShortcut(for action: WindowControlAction) {
+        var next = shortcuts
+        next[action] = nil
+        persist(next)
         if isRunning && !isRecordingShortcut {
             registrationFailures = hotkey.register(next)
         }
+    }
+
+    func setActionEnabled(_ enabled: Bool, for action: WindowControlAction) {
+        guard action.isSnapAction else { return }
+        var next = shortcuts
+        next.setEnabled(enabled, for: action)
+        persist(next)
+        if isRunning && !isRecordingShortcut {
+            registrationFailures = hotkey.register(next)
+        }
+        syncArrowTap()
+        syncDragTap()
+    }
+
+    func resetShortcutsToDefaults() {
+        persist(.defaults)
+        if isRunning && !isRecordingShortcut {
+            registrationFailures = hotkey.register(.defaults)
+        }
+        syncArrowTap()
+        syncDragTap()
     }
 
     func setSymmetricResizeEnabled(_ enabled: Bool) {
@@ -198,12 +269,42 @@ public final class WindowControlModule: MorganizerModule {
             syncTrustPoll()
             return
         }
+        guard shortcuts.isEnabled(action) else { return }
+        guard let token = system.focusedWindowToken() ?? system.focusedWindowFrameAX().map({ _ in "focused" }) else {
+            if !system.isAccessibilityTrusted {
+                refreshAccessibilityStatus()
+            }
+            return
+        }
         guard let axFrame = system.focusedWindowFrameAX() else {
             if !system.isAccessibilityTrusted {
                 refreshAccessibilityStatus()
             }
             return
         }
+
+        if action == .restorePreviousFrame {
+            restore(token: token)
+            return
+        }
+
+        if action.storesRestoreFrame {
+            rememberRestoreFrame(token: token, currentAX: axFrame)
+        }
+
+        if action == .enterFullScreen {
+            if system.focusedWindowIsFullScreen() {
+                return
+            }
+            _ = system.setFocusedWindowFullScreen(true)
+            lastAppliedFrames[token] = axFrame
+            return
+        }
+
+        if system.focusedWindowIsFullScreen() {
+            _ = system.setFocusedWindowFullScreen(false)
+        }
+
         let layout = system.currentLayout()
         let appKitFrame = WindowControlGeometry.appKitFrame(
             fromAX: axFrame,
@@ -217,6 +318,44 @@ public final class WindowControlModule: MorganizerModule {
             primaryMaxY: layout.primaryMaxY
         )
         _ = system.setFocusedWindowFrameAX(nextAX)
+        lastAppliedFrames[token] = nextAX
+    }
+
+    private func rememberRestoreFrame(token: String, currentAX: CGRect) {
+        if system.focusedWindowIsFullScreen() {
+            return
+        }
+        if restoreFrames[token] == nil {
+            restoreFrames[token] = currentAX
+            return
+        }
+        if let last = lastAppliedFrames[token], framesApproximatelyEqual(last, currentAX) {
+            return
+        }
+        restoreFrames[token] = currentAX
+    }
+
+    private func restore(token: String) {
+        guard let frame = restoreFrames[token] else { return }
+        if system.focusedWindowIsFullScreen() {
+            _ = system.setFocusedWindowFullScreen(false)
+        }
+        _ = system.setFocusedWindowFrameAX(frame)
+        lastAppliedFrames[token] = frame
+    }
+
+    private func framesApproximatelyEqual(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        abs(lhs.minX - rhs.minX) < 1.5
+            && abs(lhs.minY - rhs.minY) < 1.5
+            && abs(lhs.width - rhs.width) < 1.5
+            && abs(lhs.height - rhs.height) < 1.5
+    }
+
+    private func persist(_ next: WindowControlShortcutSet) {
+        shortcuts = next
+        store.save(next)
+        arrowController.shortcuts = next
+        dragController.shortcuts = next
     }
 
     private func nextFrame(
@@ -249,24 +388,36 @@ public final class WindowControlModule: MorganizerModule {
                 visibleFrame: visible
             )
         case .snapLeftHalf:
-            guard let visible = WindowControlGeometry.visibleFrame(
-                for: windowFrame,
-                screens: layout.screens
-            ) else { return nil }
-            return WindowControlGeometry.leftHalfFrame(visibleFrame: visible)
+            return visibleFrame(for: windowFrame, layout: layout).map {
+                WindowControlGeometry.leftHalfFrame(visibleFrame: $0)
+            }
         case .snapRightHalf:
-            guard let visible = WindowControlGeometry.visibleFrame(
-                for: windowFrame,
-                screens: layout.screens
-            ) else { return nil }
-            return WindowControlGeometry.rightHalfFrame(visibleFrame: visible)
-        case .fillVisibleFrame:
-            guard let visible = WindowControlGeometry.visibleFrame(
-                for: windowFrame,
-                screens: layout.screens
-            ) else { return nil }
-            return WindowControlGeometry.fillVisibleFrame(visible)
+            return visibleFrame(for: windowFrame, layout: layout).map {
+                WindowControlGeometry.rightHalfFrame(visibleFrame: $0)
+            }
+        case .snapTopLeftQuarter:
+            return visibleFrame(for: windowFrame, layout: layout).map {
+                WindowControlGeometry.topLeftQuarterFrame(visibleFrame: $0)
+            }
+        case .snapTopRightQuarter:
+            return visibleFrame(for: windowFrame, layout: layout).map {
+                WindowControlGeometry.topRightQuarterFrame(visibleFrame: $0)
+            }
+        case .snapBottomLeftQuarter:
+            return visibleFrame(for: windowFrame, layout: layout).map {
+                WindowControlGeometry.bottomLeftQuarterFrame(visibleFrame: $0)
+            }
+        case .snapBottomRightQuarter:
+            return visibleFrame(for: windowFrame, layout: layout).map {
+                WindowControlGeometry.bottomRightQuarterFrame(visibleFrame: $0)
+            }
+        case .enterFullScreen, .restorePreviousFrame:
+            return nil
         }
+    }
+
+    private func visibleFrame(for windowFrame: CGRect, layout: WindowControlScreenLayout) -> CGRect? {
+        WindowControlGeometry.visibleFrame(for: windowFrame, screens: layout.screens)
     }
 
     private func registerHotkeysIfNeeded() {
@@ -275,7 +426,7 @@ public final class WindowControlModule: MorganizerModule {
     }
 
     private func syncResizeTap() {
-        guard isRunning, symmetricResize.isEnabled, system.isAccessibilityTrusted else {
+        guard isRunning, !isRecordingShortcut, symmetricResize.isEnabled, system.isAccessibilityTrusted else {
             resizeController.cancel()
             if resizeTap.isTapping {
                 resizeTap.stop()
@@ -296,6 +447,54 @@ public final class WindowControlModule: MorganizerModule {
             return
         }
         resizeTapFailed = !resizeTap.start()
+    }
+
+    private func syncArrowTap() {
+        guard isRunning, !isRecordingShortcut, system.isAccessibilityTrusted else {
+            arrowController.reset()
+            if arrowTap.isTapping {
+                arrowTap.stop()
+                arrowTap.onEvent = { [weak self] event in
+                    self?.arrowController.handle(event) ?? false
+                }
+            }
+            if !system.isAccessibilityTrusted {
+                arrowTapFailed = false
+            }
+            return
+        }
+        arrowTap.onEvent = { [weak self] event in
+            self?.arrowController.handle(event) ?? false
+        }
+        if arrowTap.isTapping {
+            arrowTapFailed = false
+            return
+        }
+        arrowTapFailed = !arrowTap.start()
+    }
+
+    private func syncDragTap() {
+        guard isRunning, !isRecordingShortcut, system.isAccessibilityTrusted else {
+            dragController.cancel()
+            if dragTap.isTapping {
+                dragTap.stop()
+                dragTap.onEvent = { [weak self] event in
+                    self?.dragController.handle(event) ?? false
+                }
+            }
+            if !system.isAccessibilityTrusted {
+                dragSnapTapFailed = false
+            }
+            return
+        }
+        dragTap.onEvent = { [weak self] event in
+            self?.dragController.handle(event) ?? false
+        }
+        if dragTap.isTapping {
+            dragSnapTapFailed = false
+            return
+        }
+        dragSnapTapFailed = !dragTap.start()
     }
 
     private func observeActivation() {

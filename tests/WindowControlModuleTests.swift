@@ -370,24 +370,99 @@ final class WindowControlGeometryHalfTests: XCTestCase {
         XCTAssertEqual(right.width, 640)
     }
 
-    func testFillVisibleFrameMatchesPrimaryVisibleFrame() {
+    func testQuartersTilePrimaryVisibleFrame() {
         let visible = WindowControlFixtures.primary.visibleFrame
-        let filled = WindowControlGeometry.fillVisibleFrame(visible)
-        XCTAssertEqual(filled, visible)
+        let topLeft = WindowControlGeometry.topLeftQuarterFrame(visibleFrame: visible)
+        let topRight = WindowControlGeometry.topRightQuarterFrame(visibleFrame: visible)
+        let bottomLeft = WindowControlGeometry.bottomLeftQuarterFrame(visibleFrame: visible)
+        let bottomRight = WindowControlGeometry.bottomRightQuarterFrame(visibleFrame: visible)
+        XCTAssertEqual(topLeft.minX, visible.minX)
+        XCTAssertEqual(topLeft.maxY, visible.maxY)
+        XCTAssertEqual(topRight.maxX, visible.maxX)
+        XCTAssertEqual(topRight.maxY, visible.maxY)
+        XCTAssertEqual(bottomLeft.minX, visible.minX)
+        XCTAssertEqual(bottomLeft.minY, visible.minY)
+        XCTAssertEqual(bottomRight.maxX, visible.maxX)
+        XCTAssertEqual(bottomRight.minY, visible.minY)
+        XCTAssertEqual(topLeft.width, visible.width / 2, accuracy: 0.001)
+        XCTAssertEqual(topLeft.height + bottomLeft.height, visible.height, accuracy: 0.001)
+        XCTAssertEqual(topLeft.maxX, topRight.minX)
+        XCTAssertEqual(bottomLeft.maxY, topLeft.minY)
     }
 
-    func testFillVisibleFrameUsesSecondaryAndOffsetDisplays() {
+    func testDragZonesPreferCornersThenHalvesThenTopAndBottom() {
+        let visible = WindowControlFixtures.primary.visibleFrame
+        let screen = WindowControlFixtures.primary.frame
         XCTAssertEqual(
-            WindowControlGeometry.fillVisibleFrame(WindowControlFixtures.right.visibleFrame),
-            WindowControlFixtures.right.visibleFrame
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.minX + 8, y: visible.maxY - 8),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .snapTopLeftQuarter
         )
         XCTAssertEqual(
-            WindowControlGeometry.fillVisibleFrame(WindowControlFixtures.left.visibleFrame),
-            WindowControlFixtures.left.visibleFrame
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.maxX - 8, y: visible.maxY - 8),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .snapTopRightQuarter
         )
         XCTAssertEqual(
-            WindowControlGeometry.fillVisibleFrame(WindowControlFixtures.above.visibleFrame),
-            WindowControlFixtures.above.visibleFrame
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.minX + 8, y: visible.minY + 8),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .snapBottomLeftQuarter
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.maxX - 8, y: visible.minY + 8),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .snapBottomRightQuarter
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.minX + 8, y: visible.midY),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .snapLeftHalf
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.maxX - 8, y: visible.midY),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .snapRightHalf
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.midX, y: visible.maxY - 4),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .enterFullScreen
+        )
+        XCTAssertEqual(
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.midX, y: visible.minY + 4),
+                visibleFrame: visible,
+                screenFrame: screen
+            ),
+            .restorePreviousFrame
+        )
+        XCTAssertNil(
+            WindowControlGeometry.dragSnapAction(
+                at: CGPoint(x: visible.midX, y: visible.midY),
+                visibleFrame: visible,
+                screenFrame: screen
+            )
         )
     }
 }
@@ -401,7 +476,9 @@ private final class MockWindowControlSystem: WindowControlSystemBridging {
         primaryMaxY: WindowControlFixtures.primaryMaxY
     )
     var focusedAXFrame: CGRect?
+    var fullScreen = false
     private(set) var appliedAXFrames: [CGRect] = []
+    private(set) var fullScreenRequests: [Bool] = []
 
     var isAccessibilityTrusted: Bool {
         trustCheckCount += 1
@@ -423,6 +500,21 @@ private final class MockWindowControlSystem: WindowControlSystemBridging {
     func setFocusedWindowFrameAX(_ frame: CGRect) -> Bool {
         appliedAXFrames.append(frame)
         focusedAXFrame = frame
+        fullScreen = false
+        return true
+    }
+
+    func focusedWindowToken() -> String? {
+        focusedAXFrame == nil ? nil : "focused"
+    }
+
+    func focusedWindowIsFullScreen() -> Bool {
+        fullScreen
+    }
+
+    func setFocusedWindowFullScreen(_ fullScreen: Bool) -> Bool {
+        fullScreenRequests.append(fullScreen)
+        self.fullScreen = fullScreen
         return true
     }
 }
@@ -472,6 +564,9 @@ final class WindowControlModuleTests: XCTestCase {
             system: MockWindowControlSystem(),
             hotkey: MockWindowControlHotkey(),
             resizeTap: IdleWindowControlResizeTap(),
+            arrowTap: IdleWindowControlArrowTap(),
+            dragTap: IdleWindowControlDragTap(),
+            preview: IdleWindowControlPreview(),
             defaults: defaults
         )
         XCTAssertEqual(module.id, "window-control")
@@ -654,16 +749,8 @@ final class WindowControlModuleTests: XCTestCase {
         let module = WindowControlModule(system: system, hotkey: hotkey, defaults: defaults)
         module.start()
 
-        hotkey.press(.fillVisibleFrame)
-        let filled = WindowControlGeometry.appKitFrame(
-            fromAX: system.appliedAXFrames[0],
-            primaryMaxY: 900
-        )
-        let visible = WindowControlFixtures.right.visibleFrame
-        XCTAssertEqual(filled.minX, visible.minX, accuracy: 0.001)
-        XCTAssertEqual(filled.minY, visible.minY, accuracy: 0.001)
-        XCTAssertEqual(filled.width, visible.width, accuracy: 0.001)
-        XCTAssertEqual(filled.height, visible.height, accuracy: 0.001)
+        hotkey.press(.enterFullScreen)
+        XCTAssertEqual(system.fullScreenRequests, [true])
         module.stop()
     }
 
@@ -811,10 +898,12 @@ final class WindowControlModuleTests: XCTestCase {
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 3), .center)
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 4), .snapLeftHalf)
         XCTAssertEqual(WindowControlCarbonHotkey.action(for: 5), .snapRightHalf)
-        XCTAssertEqual(WindowControlCarbonHotkey.action(for: 6), .fillVisibleFrame)
+        XCTAssertEqual(WindowControlCarbonHotkey.action(for: 6), .enterFullScreen)
+        XCTAssertEqual(WindowControlCarbonHotkey.action(for: 7), .restorePreviousFrame)
         XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapLeftHalf), 4)
         XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .snapRightHalf), 5)
-        XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .fillVisibleFrame), 6)
+        XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .enterFullScreen), 6)
+        XCTAssertEqual(WindowControlCarbonHotkey.hotKeyID(for: .restorePreviousFrame), 7)
         XCTAssertNil(WindowControlCarbonHotkey.action(for: 99))
     }
 }
@@ -831,5 +920,48 @@ private final class IdleWindowControlResizeTap: WindowControlResizeTapping {
     func stop() {
         isTapping = false
         onEvent = nil
+    }
+}
+
+final class IdleWindowControlArrowTap: WindowControlArrowTapping {
+    var onEvent: ((WindowControlArrowEvent) -> Bool)?
+    private(set) var isTapping = false
+
+    func start() -> Bool {
+        isTapping = true
+        return true
+    }
+
+    func stop() {
+        isTapping = false
+        onEvent = nil
+    }
+}
+
+final class IdleWindowControlDragTap: WindowControlDragSnapTapping {
+    var onEvent: ((WindowControlResizePointerEvent) -> Bool)?
+    private(set) var isTapping = false
+
+    func start() -> Bool {
+        isTapping = true
+        return true
+    }
+
+    func stop() {
+        isTapping = false
+        onEvent = nil
+    }
+}
+
+final class IdleWindowControlPreview: WindowControlSnapPreviewing {
+    private(set) var shownFrames: [CGRect] = []
+    private(set) var hideCount = 0
+
+    func show(appKitFrame: CGRect) {
+        shownFrames.append(appKitFrame)
+    }
+
+    func hide() {
+        hideCount += 1
     }
 }
