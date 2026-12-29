@@ -9,6 +9,7 @@ public protocol WindowControlHotkeyRegistering: AnyObject {
 }
 
 /// Module-local Carbon hotkeys for window control. Distinct from `MRGZ`, `MRCB`, and `WUND`.
+/// Arrow-key snap bindings are handled by the chord tap so two arrows can win over one.
 public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
     public static let signature: OSType = 0x5743_544C // WCTL
     public static let moveID: UInt32 = 1
@@ -17,6 +18,11 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
     public static let snapLeftID: UInt32 = 4
     public static let snapRightID: UInt32 = 5
     public static let fillVisibleID: UInt32 = 6
+    public static let restoreID: UInt32 = 7
+    public static let topLeftID: UInt32 = 8
+    public static let topRightID: UInt32 = 9
+    public static let bottomLeftID: UInt32 = 10
+    public static let bottomRightID: UInt32 = 11
 
     public var onAction: ((WindowControlAction) -> Void)?
 
@@ -71,23 +77,12 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         )
 
         var failures: Set<WindowControlAction> = []
-        if !registerHotKey(id: Self.moveID, shortcut: shortcuts.moveToNextDisplay) {
-            failures.insert(.moveToNextDisplay)
-        }
-        if !registerHotKey(id: Self.sixteenNineID, shortcut: shortcuts.forceSixteenNine) {
-            failures.insert(.forceSixteenNine)
-        }
-        if !registerHotKey(id: Self.centerID, shortcut: shortcuts.center) {
-            failures.insert(.center)
-        }
-        if !registerHotKey(id: Self.snapLeftID, shortcut: shortcuts.snapLeftHalf) {
-            failures.insert(.snapLeftHalf)
-        }
-        if !registerHotKey(id: Self.snapRightID, shortcut: shortcuts.snapRightHalf) {
-            failures.insert(.snapRightHalf)
-        }
-        if !registerHotKey(id: Self.fillVisibleID, shortcut: shortcuts.fillVisibleFrame) {
-            failures.insert(.fillVisibleFrame)
+        for action in WindowControlAction.allCases {
+            guard shortcuts.isEnabled(action), let shortcut = shortcuts[action] else { continue }
+            if WindowControlCarbonHotkey.isArrowKey(shortcut.keyCode) { continue }
+            if !registerHotKey(id: Self.hotKeyID(for: action), shortcut: shortcut) {
+                failures.insert(action)
+            }
         }
         return failures
     }
@@ -110,7 +105,12 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         case centerID: return .center
         case snapLeftID: return .snapLeftHalf
         case snapRightID: return .snapRightHalf
-        case fillVisibleID: return .fillVisibleFrame
+        case fillVisibleID: return .enterFullScreen
+        case restoreID: return .restorePreviousFrame
+        case topLeftID: return .snapTopLeftQuarter
+        case topRightID: return .snapTopRightQuarter
+        case bottomLeftID: return .snapBottomLeftQuarter
+        case bottomRightID: return .snapBottomRightQuarter
         default: return nil
         }
     }
@@ -122,8 +122,20 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
         case .center: return centerID
         case .snapLeftHalf: return snapLeftID
         case .snapRightHalf: return snapRightID
-        case .fillVisibleFrame: return fillVisibleID
+        case .enterFullScreen: return fillVisibleID
+        case .restorePreviousFrame: return restoreID
+        case .snapTopLeftQuarter: return topLeftID
+        case .snapTopRightQuarter: return topRightID
+        case .snapBottomLeftQuarter: return bottomLeftID
+        case .snapBottomRightQuarter: return bottomRightID
         }
+    }
+
+    public static func isArrowKey(_ keyCode: UInt32) -> Bool {
+        keyCode == UInt32(kVK_LeftArrow)
+            || keyCode == UInt32(kVK_RightArrow)
+            || keyCode == UInt32(kVK_DownArrow)
+            || keyCode == UInt32(kVK_UpArrow)
     }
 
     private func registerHotKey(id: UInt32, shortcut: KeyboardShortcut) -> Bool {
@@ -146,10 +158,10 @@ public final class WindowControlCarbonHotkey: WindowControlHotkeyRegistering {
 }
 
 public enum WindowControlShortcut {
-    public static var moveDisplay: String { WindowControlShortcutSet.defaults.moveToNextDisplay.displayString }
-    public static var sixteenNine: String { WindowControlShortcutSet.defaults.forceSixteenNine.displayString }
-    public static var center: String { WindowControlShortcutSet.defaults.center.displayString }
-    public static var snapLeft: String { WindowControlShortcutSet.defaults.snapLeftHalf.displayString }
-    public static var snapRight: String { WindowControlShortcutSet.defaults.snapRightHalf.displayString }
-    public static var fillVisible: String { WindowControlShortcutSet.defaults.fillVisibleFrame.displayString }
+    public static var moveDisplay: String { WindowControlShortcutSet.defaults.displayString(for: .moveToNextDisplay) }
+    public static var sixteenNine: String { WindowControlShortcutSet.defaults.displayString(for: .forceSixteenNine) }
+    public static var center: String { WindowControlShortcutSet.defaults.displayString(for: .center) }
+    public static var snapLeft: String { WindowControlShortcutSet.defaults.displayString(for: .snapLeftHalf) }
+    public static var snapRight: String { WindowControlShortcutSet.defaults.displayString(for: .snapRightHalf) }
+    public static var fillVisible: String { WindowControlShortcutSet.defaults.displayString(for: .enterFullScreen) }
 }

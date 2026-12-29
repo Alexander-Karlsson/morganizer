@@ -141,11 +141,6 @@ public enum WindowControlGeometry {
         return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
     }
 
-    /// Fills `visibleFrame` without entering a native fullscreen Space.
-    public static func fillVisibleFrame(_ visibleFrame: CGRect) -> CGRect {
-        clamped(visibleFrame, inside: visibleFrame, resizeIfNeeded: true)
-    }
-
     /// Right half of `visibleFrame`, including any leftover pixel from an odd width.
     public static func rightHalfFrame(visibleFrame: CGRect) -> CGRect {
         let leftWidth = (visibleFrame.width / 2).rounded(.down)
@@ -156,6 +151,124 @@ public enum WindowControlGeometry {
             height: visibleFrame.height
         )
         return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    /// Top half of `visibleFrame`. Odd leftover pixels go to the top so the two rows meet.
+    public static func topHalfHeight(visibleFrame: CGRect) -> CGFloat {
+        let bottom = (visibleFrame.height / 2).rounded(.down)
+        return visibleFrame.height - bottom
+    }
+
+    /// Bottom half of `visibleFrame`.
+    public static func bottomHalfHeight(visibleFrame: CGRect) -> CGFloat {
+        (visibleFrame.height / 2).rounded(.down)
+    }
+
+    public static func topLeftQuarterFrame(visibleFrame: CGRect) -> CGRect {
+        let left = leftHalfFrame(visibleFrame: visibleFrame)
+        let height = topHalfHeight(visibleFrame: visibleFrame)
+        let frame = CGRect(
+            x: left.minX,
+            y: visibleFrame.maxY - height,
+            width: left.width,
+            height: height
+        )
+        return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    public static func topRightQuarterFrame(visibleFrame: CGRect) -> CGRect {
+        let right = rightHalfFrame(visibleFrame: visibleFrame)
+        let height = topHalfHeight(visibleFrame: visibleFrame)
+        let frame = CGRect(
+            x: right.minX,
+            y: visibleFrame.maxY - height,
+            width: right.width,
+            height: height
+        )
+        return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    public static func bottomLeftQuarterFrame(visibleFrame: CGRect) -> CGRect {
+        let left = leftHalfFrame(visibleFrame: visibleFrame)
+        let height = bottomHalfHeight(visibleFrame: visibleFrame)
+        let frame = CGRect(
+            x: left.minX,
+            y: visibleFrame.minY,
+            width: left.width,
+            height: height
+        )
+        return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    public static func bottomRightQuarterFrame(visibleFrame: CGRect) -> CGRect {
+        let right = rightHalfFrame(visibleFrame: visibleFrame)
+        let height = bottomHalfHeight(visibleFrame: visibleFrame)
+        let frame = CGRect(
+            x: right.minX,
+            y: visibleFrame.minY,
+            width: right.width,
+            height: height
+        )
+        return clamped(frame, inside: visibleFrame, resizeIfNeeded: true)
+    }
+
+    /// Snap target for a Shift-drag pointer in AppKit coordinates, or `nil` when the pointer is not in a zone.
+    public static func dragSnapAction(
+        at point: CGPoint,
+        visibleFrame: CGRect,
+        screenFrame: CGRect
+    ) -> WindowControlAction? {
+        let cornerX = max(72, visibleFrame.width * 0.16)
+        let cornerY = max(56, visibleFrame.height * 0.16)
+        let edgeX = max(36, visibleFrame.width * 0.10)
+        let edgeY = max(28, visibleFrame.height * 0.10)
+
+        let nearLeft = point.x <= visibleFrame.minX + cornerX
+        let nearRight = point.x >= visibleFrame.maxX - cornerX
+        let nearTop = point.y >= visibleFrame.maxY - cornerY || point.y >= screenFrame.maxY - edgeY
+        let nearBottom = point.y <= visibleFrame.minY + cornerY || point.y <= screenFrame.minY + edgeY
+        let inLeftEdge = point.x <= visibleFrame.minX + edgeX
+        let inRightEdge = point.x >= visibleFrame.maxX - edgeX
+        let inTopEdge = point.y >= visibleFrame.maxY - edgeY || point.y >= screenFrame.maxY - edgeY
+        let inBottomEdge = point.y <= visibleFrame.minY + edgeY || point.y <= screenFrame.minY + edgeY
+
+        if nearLeft && nearTop { return .snapTopLeftQuarter }
+        if nearRight && nearTop { return .snapTopRightQuarter }
+        if nearLeft && nearBottom { return .snapBottomLeftQuarter }
+        if nearRight && nearBottom { return .snapBottomRightQuarter }
+        if inLeftEdge { return .snapLeftHalf }
+        if inRightEdge { return .snapRightHalf }
+        if inTopEdge { return .enterFullScreen }
+        if inBottomEdge { return .restorePreviousFrame }
+        return nil
+    }
+
+    public static func previewFrame(
+        for action: WindowControlAction,
+        visibleFrame: CGRect,
+        screenFrame: CGRect,
+        restoreFrame: CGRect?
+    ) -> CGRect? {
+        switch action {
+        case .snapLeftHalf:
+            return leftHalfFrame(visibleFrame: visibleFrame)
+        case .snapRightHalf:
+            return rightHalfFrame(visibleFrame: visibleFrame)
+        case .snapTopLeftQuarter:
+            return topLeftQuarterFrame(visibleFrame: visibleFrame)
+        case .snapTopRightQuarter:
+            return topRightQuarterFrame(visibleFrame: visibleFrame)
+        case .snapBottomLeftQuarter:
+            return bottomLeftQuarterFrame(visibleFrame: visibleFrame)
+        case .snapBottomRightQuarter:
+            return bottomRightQuarterFrame(visibleFrame: visibleFrame)
+        case .enterFullScreen:
+            return screenFrame
+        case .restorePreviousFrame:
+            return restoreFrame
+        case .moveToNextDisplay, .forceSixteenNine, .center:
+            return nil
+        }
     }
 
     public static func visibleFrame(

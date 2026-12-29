@@ -16,20 +16,21 @@ struct WindowControlExpandedView: View {
     @ObservedObject var module: WindowControlModule
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MorganizerTheme.Spacing.sm) {
-            Text("Window shortcuts")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-            ForEach(WindowControlAction.allCases, id: \.self) { action in
-                shortcutRow(action.overviewTitle, module.shortcut(for: action).displayString)
+        ScrollView {
+            VStack(alignment: .leading, spacing: MorganizerTheme.Spacing.sm) {
+                Text("Window shortcuts")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                ForEach(WindowControlAction.allCases, id: \.self) { action in
+                    shortcutRow(action)
+                }
+                if !module.isAccessibilityTrusted {
+                    permissionBanner
+                }
             }
-            if !module.isAccessibilityTrusted {
-                permissionBanner
-            }
-            Spacer(minLength: 0)
+            .padding(.horizontal, MorganizerTheme.Spacing.sm)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, MorganizerTheme.Spacing.sm)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { module.refreshAccessibilityStatus() }
     }
 
@@ -51,13 +52,13 @@ struct WindowControlExpandedView: View {
         .frame(minHeight: 28)
     }
 
-    private func shortcutRow(_ title: String, _ shortcut: String) -> some View {
+    private func shortcutRow(_ action: WindowControlAction) -> some View {
         HStack {
-            Text(title)
+            Text(action.overviewTitle)
                 .font(.system(size: 13))
-                .foregroundStyle(.white)
+                .foregroundStyle(module.isActionEnabled(action) ? .white : MorganizerTheme.ColorToken.secondaryText)
             Spacer(minLength: 0)
-            Text(shortcut)
+            Text(module.isActionEnabled(action) ? module.shortcuts.displayString(for: action) : "Off")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(MorganizerTheme.ColorToken.secondaryText)
         }
@@ -73,7 +74,7 @@ struct WindowControlSettingsView: View {
         VStack(alignment: .leading, spacing: MorganizerTheme.Spacing.sm) {
             Text("Windows")
                 .font(.headline)
-            Text("Global shortcuts act on the focused window of the frontmost app. Click a shortcut to record a new combination. Moving, 16:9 resizing, centering, snapping to a screen half, and filling the visible frame need Accessibility access.")
+            Text("Global shortcuts act on the focused window of the frontmost app. Click a shortcut to record a new combination. Snap, full screen, restore, and quarter actions can be turned off or left unbound. Hold Shift while dragging a window to snap to a highlighted zone. Moving, 16:9 resizing, centering, snapping, full screen, and restore need Accessibility access.")
                 .font(.subheadline)
                 .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -100,6 +101,11 @@ struct WindowControlSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             }
+            if module.arrowTapFailed || module.dragSnapTapFailed {
+                Text("Window snap shortcuts or Shift-drag snap could not start. Grant Accessibility, then turn the Windows module off and on.")
+                    .font(.subheadline)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
+            }
             AccessibilitySettingsStatusView()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,24 +114,42 @@ struct WindowControlSettingsView: View {
 
     private func recorderRow(_ action: WindowControlAction) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(action.settingsTitle) {
-                ShortcutRecorder(
-                    shortcut: module.shortcut(for: action),
-                    onRecordingChanged: { recording in
-                        if recording {
-                            messages[action] = nil
-                            module.beginShortcutRecording()
-                        } else {
-                            module.endShortcutRecording()
+            if action.isSnapAction {
+                Toggle(action.settingsTitle, isOn: enabledBinding(action))
+            }
+            LabeledContent(action.isSnapAction ? "Shortcut" : action.settingsTitle) {
+                HStack(spacing: 8) {
+                    ShortcutRecorder(
+                        shortcut: module.shortcut(for: action),
+                        onRecordingChanged: { recording in
+                            if recording {
+                                messages[action] = nil
+                                module.beginShortcutRecording()
+                            } else {
+                                module.endShortcutRecording()
+                            }
+                        },
+                        onRejected: { message in
+                            messages[action] = message
+                        },
+                        onCommit: { candidate in
+                            messages[action] = module.applyShortcut(candidate, for: action)
                         }
-                    },
-                    onRejected: { message in
-                        messages[action] = message
-                    },
-                    onCommit: { candidate in
-                        messages[action] = module.applyShortcut(candidate, for: action)
+                    )
+                    .disabled(action.isSnapAction && !module.isActionEnabled(action))
+                    if action.isSnapAction {
+                        Button("Clear") {
+                            module.clearShortcut(for: action)
+                            messages[action] = nil
+                        }
+                        .disabled(module.shortcut(for: action) == nil)
                     }
-                )
+                }
+            }
+            if action.isSnapAction, module.shortcut(for: action) == nil, action.isQuarterAction {
+                Text("Default chord: \(action.defaultChordLabel)")
+                    .font(.caption)
+                    .foregroundStyle(MorganizerTheme.ColorToken.settingsSecondaryText)
             }
             if let message = messages[action] ?? module.registrationFailureMessage(for: action) {
                 Text(message)
@@ -134,6 +158,13 @@ struct WindowControlSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func enabledBinding(_ action: WindowControlAction) -> Binding<Bool> {
+        Binding(
+            get: { module.isActionEnabled(action) },
+            set: { module.setActionEnabled($0, for: action) }
+        )
     }
 
     private var symmetricResizeBinding: Binding<Bool> {
@@ -148,5 +179,29 @@ struct WindowControlSettingsView: View {
             get: { module.symmetricResize.modifier },
             set: { module.setSymmetricResizeModifier($0) }
         )
+    }
+}
+
+private extension WindowControlAction {
+    var isQuarterAction: Bool {
+        switch self {
+        case .snapTopLeftQuarter, .snapTopRightQuarter, .snapBottomLeftQuarter, .snapBottomRightQuarter:
+            return true
+        case .moveToNextDisplay, .forceSixteenNine, .center, .snapLeftHalf, .snapRightHalf,
+             .enterFullScreen, .restorePreviousFrame:
+            return false
+        }
+    }
+
+    var defaultChordLabel: String {
+        switch self {
+        case .snapTopLeftQuarter: return "⌃⌥← + ⌃⌥↑"
+        case .snapTopRightQuarter: return "⌃⌥→ + ⌃⌥↑"
+        case .snapBottomLeftQuarter: return "⌃⌥← + ⌃⌥↓"
+        case .snapBottomRightQuarter: return "⌃⌥→ + ⌃⌥↓"
+        case .moveToNextDisplay, .forceSixteenNine, .center, .snapLeftHalf, .snapRightHalf,
+             .enterFullScreen, .restorePreviousFrame:
+            return ""
+        }
     }
 }

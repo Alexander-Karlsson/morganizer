@@ -27,6 +27,19 @@ public protocol WindowControlSystemBridging: AnyObject {
     /// Focused window frame in Accessibility coordinates (top-left origin of the primary display).
     func focusedWindowFrameAX() -> CGRect?
     func setFocusedWindowFrameAX(_ frame: CGRect) -> Bool
+    func focusedWindowToken() -> String?
+    func focusedWindowIsFullScreen() -> Bool
+    func setFocusedWindowFullScreen(_ fullScreen: Bool) -> Bool
+}
+
+public extension WindowControlSystemBridging {
+    func focusedWindowToken() -> String? {
+        focusedWindowFrameAX() == nil ? nil : "focused"
+    }
+
+    func focusedWindowIsFullScreen() -> Bool { false }
+
+    func setFocusedWindowFullScreen(_ fullScreen: Bool) -> Bool { false }
 }
 
 /// Live Accessibility bridge for the frontmost application's focused window.
@@ -66,12 +79,31 @@ public final class SystemWindowControlBridge: WindowControlSystemBridging {
 
     public func setFocusedWindowFrameAX(_ frame: CGRect) -> Bool {
         guard let window = focusedWindow() else { return false }
-        // Size and position can be constrained while a window crosses displays, so apply twice.
-        let firstSize = WindowControlAX.setSize(window, frame.size)
+        if WindowControlAX.boolAttribute(window, "AXFullScreen" as CFString) == true {
+            _ = setFullScreen(window, false)
+        }
+        // Position first so a taller size is not clamped against the current origin, then apply twice.
         let firstPosition = WindowControlAX.setPosition(window, frame.origin)
-        let secondSize = WindowControlAX.setSize(window, frame.size)
+        let firstSize = WindowControlAX.setSize(window, frame.size)
         let secondPosition = WindowControlAX.setPosition(window, frame.origin)
+        let secondSize = WindowControlAX.setSize(window, frame.size)
         return firstSize || firstPosition || secondSize || secondPosition
+    }
+
+    public func focusedWindowToken() -> String? {
+        guard let window = focusedWindow() else { return nil }
+        let pid = workspace.frontmostApplication?.processIdentifier ?? 0
+        return "\(pid):\(CFHash(window))"
+    }
+
+    public func focusedWindowIsFullScreen() -> Bool {
+        guard let window = focusedWindow() else { return false }
+        return WindowControlAX.boolAttribute(window, "AXFullScreen" as CFString) == true
+    }
+
+    public func setFocusedWindowFullScreen(_ fullScreen: Bool) -> Bool {
+        guard let window = focusedWindow() else { return false }
+        return setFullScreen(window, fullScreen)
     }
 
     private func focusedWindow() -> AXUIElement? {
@@ -92,10 +124,22 @@ public final class SystemWindowControlBridge: WindowControlSystemBridging {
         if WindowControlAX.boolAttribute(window, kAXMinimizedAttribute as CFString) == true {
             return nil
         }
-        if WindowControlAX.boolAttribute(window, "AXFullScreen" as CFString) == true {
-            return nil
-        }
         return window
+    }
+
+    private func setFullScreen(_ window: AXUIElement, _ fullScreen: Bool) -> Bool {
+        let value: CFBoolean = fullScreen ? kCFBooleanTrue : kCFBooleanFalse
+        let status = AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, value)
+        guard status == .success else { return false }
+        let deadline = Date().addingTimeInterval(1.6)
+        while Date() < deadline {
+            let current = WindowControlAX.boolAttribute(window, "AXFullScreen" as CFString) == true
+            if current == fullScreen {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return WindowControlAX.boolAttribute(window, "AXFullScreen" as CFString) == fullScreen
     }
 }
 
@@ -134,6 +178,12 @@ enum WindowControlAX {
         let status = AXUIElementCopyAttributeValue(element, attribute, &value)
         guard status == .success, let value else { return nil }
         return value as? String
+    }
+
+    @discardableResult
+    static func setBool(_ element: AXUIElement, _ attribute: CFString, _ value: Bool) -> Bool {
+        let cfValue: CFBoolean = value ? kCFBooleanTrue : kCFBooleanFalse
+        return AXUIElementSetAttributeValue(element, attribute, cfValue) == .success
     }
 
     @discardableResult

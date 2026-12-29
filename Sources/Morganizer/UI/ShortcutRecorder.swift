@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Click-to-record control for a global shortcut. Escape cancels recording.
 public struct ShortcutRecorder: View {
-    public let shortcut: KeyboardShortcut
+    public let shortcut: KeyboardShortcut?
     public var onRecordingChanged: ((Bool) -> Void)?
     public var onRejected: ((String) -> Void)?
     public var onCommit: (KeyboardShortcut) -> Void
@@ -14,7 +14,7 @@ public struct ShortcutRecorder: View {
     @StateObject private var session = ShortcutRecorderSession()
 
     public init(
-        shortcut: KeyboardShortcut,
+        shortcut: KeyboardShortcut?,
         onRecordingChanged: ((Bool) -> Void)? = nil,
         onRejected: ((String) -> Void)? = nil,
         onCommit: @escaping (KeyboardShortcut) -> Void
@@ -37,7 +37,7 @@ public struct ShortcutRecorder: View {
         }
         .buttonStyle(.plain)
         .help(isRecording ? "Press a shortcut, or Escape to cancel" : "Click to record a new shortcut")
-        .accessibilityLabel(isRecording ? "Recording shortcut" : "Shortcut \(shortcut.displayString)")
+        .accessibilityLabel(isRecording ? "Recording shortcut" : "Shortcut \(shortcut?.displayString ?? "None")")
         .onDisappear { stopRecording() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             stopRecording()
@@ -49,7 +49,7 @@ public struct ShortcutRecorder: View {
             let preview = KeyboardShortcut(keyCode: 0, modifiers: previewModifiers).modifierDisplayString
             return preview.isEmpty ? "Type shortcut" : preview
         }
-        return shortcut.displayString
+        return shortcut?.displayString ?? "None"
     }
 
     private func toggleRecording() {
