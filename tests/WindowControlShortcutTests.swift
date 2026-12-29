@@ -247,12 +247,12 @@ final class WindowControlShortcutTests: XCTestCase {
         controller.start()
 
         XCTAssertTrue(module.isEnabled)
-        XCTAssertEqual(controller.apply(saved.moveToNextDisplay), "Already used by Move to Next Display.")
+        XCTAssertEqual(controller.apply(saved.moveToNextDisplay!), "Already used by Move to Next Display.")
         XCTAssertEqual(controller.resetToDefault(), "Already used by Center Window.")
 
         settings.setModuleEnabled(id: module.id, enabled: false)
         XCTAssertFalse(module.isEnabled)
-        XCTAssertEqual(controller.apply(saved.moveToNextDisplay), "Already used by Move to Next Display.")
+        XCTAssertEqual(controller.apply(saved.moveToNextDisplay!), "Already used by Move to Next Display.")
         XCTAssertEqual(controller.apply(optionSpace), "Already used by Center Window.")
         XCTAssertEqual(controller.resetToDefault(), "Already used by Center Window.")
         XCTAssertEqual(hotkey.attempts, [original])
