@@ -43,6 +43,7 @@ struct HUDCompactLiveLeading: View {
                 .foregroundStyle(.white)
         }
         .accessibilityLabel("Volume")
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -59,6 +60,7 @@ struct HUDCompactLiveTrailing: View {
                 .foregroundStyle(.white)
         }
         .accessibilityLabel("Brightness")
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
