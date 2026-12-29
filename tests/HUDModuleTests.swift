@@ -159,6 +159,22 @@ final class HUDModuleTests: XCTestCase {
         XCTAssertEqual(HUDCompactFormatting.oneLineSummary(volume: volume, brightness: brightness), "71% · 40%")
     }
 
+    func testCompactLiveGlyphsFitInsideLiveWings() {
+        let usableWing = NotchLayout.liveWingWidth
+            - NotchLayout.liveWingOuterInset
+            - NotchLayout.liveWingInnerInset
+        XCTAssertGreaterThanOrEqual(usableWing, 54)
+        XCTAssertEqual(HUDCompactFormatting.percentText(
+            HUDVolumeSnapshot(scalar: 1, isMuted: false, canControl: true)
+        ), "100%")
+        XCTAssertEqual(
+            HUDCompactFormatting.volumeIcon(
+                HUDVolumeSnapshot(scalar: 1, isMuted: false, canControl: true)
+            ),
+            "speaker.wave.3.fill"
+        )
+    }
+
     func testRefreshDoesNotPublishAfterStop() {
         let volume = DelayedVolumeController()
         let brightness = MockBrightnessController()

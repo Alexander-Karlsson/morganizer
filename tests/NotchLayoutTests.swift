@@ -128,8 +128,13 @@ final class NotchLayoutTests: XCTestCase {
         XCTAssertEqual(visual.height, geometry.notchHeight)
         XCTAssertEqual(panel.width, visual.width)
         XCTAssertEqual(panel.height, visual.height)
-        XCTAssertGreaterThanOrEqual(NotchLayout.liveWingWidth, 36)
-        XCTAssertLessThanOrEqual(NotchLayout.liveWingWidth, 48)
+        XCTAssertGreaterThanOrEqual(NotchLayout.liveWingWidth, 68)
+        XCTAssertLessThanOrEqual(NotchLayout.liveWingWidth, 80)
+        let usableWing = NotchLayout.liveWingWidth
+            - NotchLayout.liveWingOuterInset
+            - NotchLayout.liveWingInnerInset
+        XCTAssertGreaterThanOrEqual(usableWing, 54)
+        XCTAssertGreaterThanOrEqual(NotchLayout.liveWingOuterInset, MorganizerTheme.Radius.liveTop)
     }
 
     func testNotchedCompactDoesNotForceMinimumBodyOverhang() {
